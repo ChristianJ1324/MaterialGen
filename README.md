@@ -14,8 +14,8 @@ You don't need a GitHub account or Git, just download the ZIP.
    ```powershell
    pip install numpy Pillow
    ```
-4. Copy the **whole** MaterialGen folder into your project. Not just one engine subfolder, the shared files at the top are needed.
-5. Follow the short guide for your engine below.
+4. Double-click `MaterialGen.bat` (Windows) or run `python MaterialGen_GUI.py`. Pick your project folder, pick your maps folder (or a preset), type a name and hit **Create Material**. You can keep the MaterialGen folder anywhere, no need to copy it into your project for the GUI.
+5. Want terminal commands or to change output folders and names? See the short guides below.
 
 On Windows you can open a terminal in a folder by clicking the address bar in File Explorer, typing `powershell` and pressing Enter.
 
@@ -31,17 +31,13 @@ Same thing for Unity, just change `godot` to `unity`. For Unreal you can drag yo
 
 ## Unreal Engine 5.9
 
-Copy the folder into `YourProject/Tools/MaterialGen`.
-
-Then double-click `ImportMaterial.bat`. Drop your maps folder on it or just double-click it and pick the folder. Type a name when it asks and you're done. It builds the material in your project for you.
+The GUI above works out of the box. Want the Unreal one-click importer instead? Copy the whole folder into `YourProject/Tools/MaterialGen`, then double-click `ImportMaterial.bat`. Drop your maps folder on it or just double-click it and pick the folder. Type a name when it asks and you're done. It builds the material in your project for you.
 
 Command line version and how to change paths/names: [TUTORIAL.md](TUTORIAL.md)
 
 ## Godot 4
 
-Copy the folder into `YourGodotProject/Tools/MaterialGen`.
-
-Run this from your Godot project folder:
+The GUI above works out of the box. Prefer the terminal? Copy the whole folder into `YourGodotProject/Tools/MaterialGen` and run this from your Godot project folder:
 
 ```powershell
 python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_MyMaterial --textures_dir "D:\path\to\your\maps"
@@ -51,9 +47,7 @@ How to change paths/names and all the options: [godot/TUTORIAL.md](godot/TUTORIA
 
 ## Unity
 
-Copy the folder into `YourUnityProject/Tools/MaterialGen` (keep it outside `Assets`).
-
-Close Unity for that project, then run this from your Unity project folder:
+The GUI above works out of the box. Prefer the terminal? Copy the whole folder into `YourUnityProject/Tools/MaterialGen` (keep it outside `Assets`), close Unity for that project, then run this from your Unity project folder:
 
 ```powershell
 python Tools\MaterialGen\unity\generate_material.py --type pbr --name M_MyMaterial --textures_dir "D:\path\to\your\maps"

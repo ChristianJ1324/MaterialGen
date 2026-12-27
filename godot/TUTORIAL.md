@@ -2,6 +2,8 @@
 
 Super short guide. You only edit one json file to change folders or names.
 
+Easiest way: skip the terminal and use the GUI. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder), pick your Godot project and maps folder, hit Create Material. The rest of this page is for terminal use and changing folders/names.
+
 Using Unreal or Unity? See [../TUTORIAL.md](../TUTORIAL.md) or [../unity/TUTORIAL.md](../unity/TUTORIAL.md).
 
 ## 1. Drop it into your project

@@ -2,6 +2,8 @@
 
 Super short guide. You only edit one json file to change folders or names.
 
+Easiest way: skip the terminal and use the GUI. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder), pick your Unity project and maps folder, hit Create Material. Close Unity for that project first. The rest of this page is for terminal use and changing folders/names.
+
 Using Unreal or Godot? See [../TUTORIAL.md](../TUTORIAL.md) or [../godot/TUTORIAL.md](../godot/TUTORIAL.md).
 
 ## 1. Drop it into your project
