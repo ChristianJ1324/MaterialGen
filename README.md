@@ -19,6 +19,16 @@ You don't need a GitHub account or Git, just download the ZIP.
 
 On Windows you can open a terminal in a folder by clicking the address bar in File Explorer, typing `powershell` and pressing Enter.
 
+## Got your own maps instead of Patina?
+
+Any folder of PBR maps works too. Just point `--textures_dir` at your folder. It finds common names like BaseColor/Albedo/Diffuse, Normal/NRM, ORM/ARM/RMA and Height/Disp. If you have separate AO, Roughness and Metallic maps instead of a packed ORM, it packs them into ORM for you.
+
+```powershell
+python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_MyMaterial --textures_dir "D:\Textures\MyMaterial"
+```
+
+Same thing for Unity, just change `godot` to `unity`. For Unreal you can drag your maps folder straight onto `ImportMaterial.bat`.
+
 ## Unreal Engine 5.9
 
 Copy the folder into `YourProject/Tools/MaterialGen`.
