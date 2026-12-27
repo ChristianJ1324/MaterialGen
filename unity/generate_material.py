@@ -115,12 +115,13 @@ def _log(quiet: bool, msg: str) -> None:
 
 
 def _find_unity(args, cfg) -> str | None:
+    # Explicit overrides first, then real Hub editor installs, then PATH.
+    # (Unity Hub installs a small PATH shim under %LOCALAPPDATA%\Unity\bin that
+    # does not accept Editor batch arguments, so prefer the Hub Editor.exe.)
     candidates = [
         args.unity,
         os.environ.get("UNITY_EDITOR"),
         cfg.get("unity_executable"),
-        shutil.which("Unity"),
-        shutil.which("unity"),
     ]
     for hub in (
         Path(r"C:\Program Files\Unity\Hub\Editor"),
@@ -134,6 +135,7 @@ def _find_unity(args, cfg) -> str | None:
                     cand = version_dir / rel
                     if cand.is_file():
                         candidates.append(str(cand))
+    candidates.extend([shutil.which("Unity"), shutil.which("unity")])
     for cand in candidates:
         if cand and Path(cand).is_file():
             return str(Path(cand).resolve())
