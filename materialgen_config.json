@@ -1,0 +1,28 @@
+{
+  "masters_path": "/Game/Sequence/Mats/Masters",
+  "generated_path": "/Game/Sequence/Mats/Generated",
+  "defaults_folder": "Defaults",
+  "master_names": {
+    "pbr": "M_Master_PBR",
+    "emissive": "M_Master_Emissive",
+    "glass": "M_Master_Glass",
+    "galaxy": "M_Master_Galaxy"
+  },
+  "default_texture_names": {
+    "basecolor": "T_Default_BaseColor",
+    "normal": "T_Default_Normal",
+    "orm": "T_Default_ORM",
+    "height": "T_Default_Height"
+  },
+  "material_prefix": "M_",
+  "instance_prefix": "MI_",
+  "texture_prefix": "T_",
+  "texture_suffixes": {
+    "basecolor": "BaseColor",
+    "normal": "Normal",
+    "orm": "ORM",
+    "height": "Height"
+  },
+  "working_folder": "Saved/MaterialGen",
+  "engine_path": ""
+}
