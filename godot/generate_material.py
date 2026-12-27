@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MaterialGen — Godot 4 material generator.
+"""MaterialGen - Godot 4 material generator.
 
 Generates seamless procedural PBR textures (or imports an external PBR folder)
 and writes a ready-to-use Godot ``.tres`` material next to its PNG maps:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MaterialGen — Unity material generator.
+"""MaterialGen - Unity material generator.
 
 Generates seamless procedural PBR textures (or imports an external PBR folder),
 converts them to Unity-friendly maps (OpenGL-style normal, MetallicSmoothness,

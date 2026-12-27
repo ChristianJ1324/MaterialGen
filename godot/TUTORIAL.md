@@ -1,180 +1,103 @@
-# MaterialGen for Godot 4 — simple setup tutorial
+# MaterialGen for Godot 4
 
-This guide is for using the Godot workflow in your own Godot 4 project. It is written in plain English — you only edit one JSON file to change where files go and how they are named.
+Super short guide. You only edit one json file to change folders or names.
 
-> Using Unreal instead? See [../TUTORIAL.md](../TUTORIAL.md). Using Unity? See [../unity/TUTORIAL.md](../unity/TUTORIAL.md).
+Using Unreal or Unity? See [../TUTORIAL.md](../TUTORIAL.md) or [../unity/TUTORIAL.md](../unity/TUTORIAL.md).
 
----
+## 1. Drop it into your project
 
-## 1. Download MaterialGen and copy it into your Godot project
+Download this repo as a ZIP (green **Code** button, then **Download ZIP**). Unzip it and rename the folder to `MaterialGen` if it ends in `-main`.
 
-**New to GitHub?** On the GitHub repo page click the green **Code** button, then **Download ZIP**. Unzip it and rename the folder to `MaterialGen` if it is called `MaterialGen-main`. You do not need a GitHub account or Git.
-
-Now copy the **entire** MaterialGen folder (not just the `godot` subfolder — the shared Python files at the top level are needed) into your Godot project, for example:
+Copy the **whole** folder into your Godot project, not just the `godot` subfolder:
 
 ```
 YourGodotProject/
 ├── project.godot
-├── Materials/                 <-- generated materials will go here
+├── Materials/
 └── Tools/
-    └── MaterialGen/           <-- put the whole folder here
-        ├── texture_forge.py
-        ├── materialgen_common.py
-        └── godot/
-            ├── generate_material.py
-            ├── godot_materialgen.py
-            └── materialgen_config.json   <-- the file you will edit
+    └── MaterialGen/
 ```
 
-The folder includes a `.gdignore` file, so Godot ignores the tool folder itself. You need Python 3 with `numpy` and `Pillow` installed (`pip install numpy Pillow`), and Godot 4 (tested with Godot 4.7.2). The Godot editor is optional — it is only used for the automatic headless texture import.
+You need Python 3 with `numpy` and `Pillow` (`pip install numpy Pillow`) and Godot 4 (tested on 4.7.2). The Godot editor is optional.
 
-> **How to open a terminal in your project folder (Windows):** open the folder in File Explorer, click the address bar, type `powershell`, and press Enter.
+## 2. Run it
 
----
+Open a terminal in your Godot project folder and run:
 
-## 2. Open `godot/materialgen_config.json`
-
-This file controls every folder path and naming pattern for the Godot workflow:
-
-```json
-{
-  "materials_path": "res://Materials",
-  "material_prefix": "M_",
-  "instance_prefix": "MI_",
-  "texture_prefix": "T_",
-  "texture_suffixes": {
-    "basecolor": "BaseColor",
-    "normal": "Normal",
-    "orm": "ORM",
-    "height": "Height"
-  },
-  "working_folder": "Saved/MaterialGen",
-  "godot_executable": ""
-}
+```powershell
+python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick"
 ```
 
-### What each setting means
+No maps yet? Try a built-in preset:
 
-| Setting | What it does | Example |
-| --- | --- | --- |
-| `materials_path` | Godot `res://` folder where materials and their PNG maps are written. | `res://MyGame/Materials` |
-| `material_prefix` | Prefix the workflow expects on material names. Used to work out the per-material subfolder name. | `M_` or `MAT_` |
-| `instance_prefix` | Second prefix recognised when working out the subfolder name (`MI_Brick` -> folder `Brick`). | `MI_` or `INST_` |
-| `texture_prefix` | Prefix put in front of generated/imported texture files. | `T_` or `TEX_` |
-| `texture_suffixes` | Ending added to each texture file. A material called `Brick` with prefix `T_` becomes `T_Brick_BaseColor.png`, `T_Brick_Normal.png`, and so on. | `"basecolor": "Albedo"` |
-| `working_folder` | Where temporary PNGs, job files, logs and reports go. Relative to the Godot project folder. | `Saved/MaterialGen` |
-| `godot_executable` | Optional path to the Godot executable for automatic `--headless --import`. Leave `""` to use `--godot`, the `GODOT_BIN` environment variable, or `godot`/`godot4` on your PATH. | `D:/Godot/Godot.exe` |
+```powershell
+python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Concrete --preset concrete
+```
 
----
+It writes `res://Materials/Brick/M_Brick.tres` and puts the PNG maps next to it. Open the project in Godot and use the material. If Godot is in your PATH or you set `godot_executable`, it also runs a headless import for you.
 
-## 3. Example: change paths and naming style
+## 3. Changing folders and names
 
-Say you want everything under `res://MyGame/Materials`, material names like `MI_Brick`, and texture names starting with `TEX_`:
+Open `godot/materialgen_config.json`:
 
-Change only these lines in `godot/materialgen_config.json`:
+| Setting | What it does |
+| --- | --- |
+| `materials_path` | Where materials and PNGs go. Must start with `res://`. |
+| `material_prefix` | Prefix you use on names, default `M_`. Used for the auto folder name. |
+| `instance_prefix` | Second prefix it strips for the folder name, default `MI_`. |
+| `texture_prefix` | Prefix on texture files, default `T_`. |
+| `texture_suffixes` | The end of each texture name, like `BaseColor`, `Normal`, `ORM`, `Height`. |
+| `working_folder` | Temp files and logs. Default `Saved/MaterialGen`. |
+| `godot_executable` | Optional path to Godot if it isn't found automatically. |
+
+Example: put stuff in `res://MyGame/Materials` and call textures `TEX_...`:
 
 ```json
 {
   "materials_path": "res://MyGame/Materials",
-  "material_prefix": "MI_",
-  "instance_prefix": "MI_",
   "texture_prefix": "TEX_",
   "texture_suffixes": {
     "basecolor": "Albedo",
     "normal": "Nrm",
     "orm": "ORM",
     "height": "Hgt"
-  },
-  "working_folder": "Saved/MaterialGen",
-  "godot_executable": ""
+  }
 }
 ```
 
-Now run the tool from your Godot project folder:
+Then run with `--force` if you're replacing one:
 
 ```powershell
-python Tools\MaterialGen\godot\generate_material.py --type pbr --name MI_Brick --preset brick
+python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick" --force
 ```
 
-What you get inside your project:
+You get `res://MyGame/Materials/Brick/M_Brick.tres` and maps like `TEX_M_Brick_Albedo.png` in the same folder.
 
-* Material: `res://MyGame/Materials/Brick/MI_Brick.tres`
-  (folder is `Brick` because the `MI_` prefix is removed from the name)
-* Textures in the same folder:
-  `TEX_MI_Brick_Albedo.png`, `TEX_MI_Brick_Nrm.png`, `TEX_MI_Brick_ORM.png`, `TEX_MI_Brick_Hgt.png`
+## 4. Quick rules
 
----
+- `materials_path` starts with `res://` and uses forward slashes.
+- Names, folders and prefixes: letters, numbers and underscores only. No spaces or dashes.
+- Already exists? Add `--force`.
+- Want a specific subfolder? Add `--asset_folder MyFolder`.
+- `--godot "C:\path\to\Godot.exe"` tells it which Godot to use. `--no_import` skips the auto import.
+- Normal maps: the tool flips them for Godot automatically. If your own normal map already looks right in Godot, add `--normal_format opengl`.
+- Materials made: `pbr` gives an ORMMaterial3D, `glass` a StandardMaterial3D, `emissive` and `galaxy` a ShaderMaterial.
 
-## 4. All the ways to run it
-
-Run from your Godot project root (the folder with `project.godot`):
+## 5. Different config file (optional)
 
 ```powershell
-# PBR from a built-in procedural preset (concrete, brick, metal, wood, asphalt, plaster)
-python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Concrete --preset concrete
-
-# PBR from your own textures (BaseColor/Normal/ORM, or separate AO/Roughness/Metallic/Height)
-python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick"
-
-# Glass, emissive and galaxy
-python Tools\MaterialGen\godot\generate_material.py --type glass --name M_FrostedGlass --tint 0.8,0.9,1.0 --roughness 0.15
-python Tools\MaterialGen\godot\generate_material.py --type emissive --name M_HazardNeon --color 1.0,0.15,0.05 --intensity 12
-python Tools\MaterialGen\godot\generate_material.py --type galaxy --name M_DeepNebula --color_a 0.1,0.02,0.3 --color_b 0.0,0.6,1.0
+python Tools\MaterialGen\godot\generate_material.py --config Tools\MaterialGen\my_config.json --type pbr --name M_Brick --preset brick
 ```
 
-Useful extra options:
+Or set `$env:MATERIALGEN_GODOT_CONFIG` to the file path.
 
-* `--force` overwrites an existing material with the same name.
-* `--asset_folder MyFolder` puts the material in a specific subfolder instead of the name-derived one.
-* `--destination res://MyOtherFolder` overrides `materials_path` for one run.
-* `--godot "C:\path\to\Godot.exe"` uses a specific Godot executable for the optional headless import.
-* `--no_import` skips running Godot; you can just open the project in the editor and it will import the PNGs.
-* `--project "D:\YourGodotProject"` tells the tool where the project is if you are not running from its folder.
-* `--quiet` prints only the final summary. `--help` lists every option.
-
-What gets created for each material type:
-
-| Type | Godot resource | Notes |
-| --- | --- | --- |
-| `pbr` | `ORMMaterial3D` | Albedo, normal, ORM, heightmap/parallax, tint, tiling/offset, normal intensity |
-| `glass` | `StandardMaterial3D` | Transparent, two-sided, tint, opacity, roughness, refraction from IOR |
-| `emissive` | `ShaderMaterial` | Embedded shader with pulsing, flicker, noise mask and fresnel rim |
-| `galaxy` | `ShaderMaterial` | Embedded shader with animated nebula and twinkling starfield |
-
-**Normal maps:** the procedural generator makes DirectX-style normals, and Godot expects OpenGL-style normals, so the tool flips the green channel automatically. If you bring your own normal map that is already OpenGL-style, add `--normal_format opengl` so it is copied without flipping.
-
-**Engine notes:** `--roughness_mult`, `--metallic_mult` and `--ao_strength` are baked into the generated ORM texture. `--height_ratio` is converted to a Godot `heightmap_scale` (0.03 becomes 3.0). Glass options like smudge/reflection/fresnel are accepted for consistency with the Unreal workflow but the Godot glass material only uses tint, opacity, roughness and IOR.
-
----
-
-## 5. Rules to avoid mistakes
-
-* `materials_path` must start with `res://`. No backslashes.
-* Material names, folders and prefixes can only use letters, numbers and underscores (`A-Z`, `a-z`, `0-9`, `_`). No spaces, dashes or dots.
-* You can use an empty prefix if you want none: `"texture_prefix": ""`.
-* If the material already exists, the tool stops unless you pass `--force`.
-* If no Godot executable is found, the material is still written — just open your project in the Godot editor once so the PNGs get imported.
-* Generated `.import` files and `.godot/` cache belong to Godot; `Saved/MaterialGen` is only temporary work data and can be deleted.
-
----
-
-## 6. Using a different config file (optional)
-
-* CLI: `python Tools\MaterialGen\godot\generate_material.py --config Tools\MaterialGen\my_godot_config.json --type pbr --name M_Brick --preset brick`
-* Environment variable: `$env:MATERIALGEN_GODOT_CONFIG = "D:\YourGodotProject\Tools\MaterialGen\my_godot_config.json"`
-
-If no config file is found, the defaults above are used.
-
----
-
-## 7. Quick troubleshooting
+## 6. If something breaks
 
 | Problem | Fix |
 | --- | --- |
-| `Config file not found` | Check the path passed to `--config`, or omit it to use `godot/materialgen_config.json`. |
-| Error about `materials_path` | It must be a `res://...` path with forward slashes. |
-| Error about a name, folder or prefix | Use only letters, numbers and underscores. |
-| `Could not find project markers ['project.godot']` | Run the command from your Godot project folder, or pass `--project <folder containing project.godot>`. |
-| Material is created but textures look missing in Godot | Open the project in the editor once (or pass `--godot <path>` / set `GODOT_BIN`) so Godot imports the PNGs. |
-| Normal map looks inverted | For external maps use `--normal_format opengl` if your map is OpenGL-style, or leave the default for DirectX-style maps. |
-| Material already exists | Add `--force`, or choose another `--name`. |
+| Can't find `project.godot` | Run from your Godot project folder or pass `--project "D:\YourGodotProject"`. |
+| Config error | `materials_path` must start with `res://`. |
+| Name or prefix error | Only letters, numbers and underscores. |
+| Material made but textures missing in Godot | Open the project in the editor once so Godot imports the PNGs. |
+| Texture looks upside down | Use `--normal_format opengl` for OpenGL-style normal maps. |
+| Material already exists | Add `--force` or pick another name. |
