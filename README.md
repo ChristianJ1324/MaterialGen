@@ -30,6 +30,8 @@ Copy the `MaterialGen` folder into your project (for example `YourProject/Tools/
 | `ImportMaterial.ps1` / `.bat` | Windows PowerShell | One-click/drag-and-drop PBR importer; reads the same config. |
 | `TUTORIAL.md` | — | Simple step-by-step guide to changing paths and naming for your own project. |
 
+License: [MIT](LICENSE) — free to use, modify, and share.
+
 Requirements: UE 5.9 (the CLI defaults to `D:\Unreal\UE_5.9`; override with
 `--engine`, the `UE_EDITOR_CMD` environment variable, or `engine_path` in
 `materialgen_config.json`), Python 3 with `numpy` and `Pillow`.
