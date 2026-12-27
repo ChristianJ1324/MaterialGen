@@ -7,7 +7,9 @@ This guide is for taking MaterialGen and using it in a different Unreal Engine 5
 
 ---
 
-## 1. Copy the tool into your project
+## 1. Download MaterialGen and copy it into your Unreal project
+
+**New to GitHub?** On the GitHub repo page click the green **Code** button, then **Download ZIP**. Unzip it and rename the folder to `MaterialGen` if it is called `MaterialGen-main`. You do not need a GitHub account or Git.
 
 Copy the whole `MaterialGen` folder into your own Unreal project, for example:
 
@@ -27,8 +29,10 @@ MaterialGen looks for your `.uproject` file by walking up from its own folder, s
 
 You need:
 
-* Unreal Engine 5.9 installed.
+* Unreal Engine 5.9 installed and working on Windows (this workflow was built and tested with UE 5.9). The one-click drag-and-drop importer (`ImportMaterial.bat`) is Windows-only.
 * Python 3 with `numpy` and `Pillow` installed (`pip install numpy Pillow`).
+
+> **How to open a terminal in your project folder (Windows):** open the folder in File Explorer, click the address bar, type `powershell`, and press Enter.
 
 ---
 

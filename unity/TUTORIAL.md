@@ -6,9 +6,11 @@ This guide is for using the Unity workflow in your own Unity project. It is writ
 
 ---
 
-## 1. Copy the whole MaterialGen folder into your Unity project
+## 1. Download MaterialGen and copy it into your Unity project
 
-Copy the **entire** MaterialGen folder (not just the `unity` subfolder — the shared Python files at the top level are needed) into your Unity project, **outside `Assets/`** so Unity does not import the tool itself:
+**New to GitHub?** On the GitHub repo page click the green **Code** button, then **Download ZIP**. Unzip it and rename the folder to `MaterialGen` if it is called `MaterialGen-main`. You do not need a GitHub account or Git.
+
+Now copy the **entire** MaterialGen folder (not just the `unity` subfolder — the shared Python files at the top level are needed) into your Unity project, **outside `Assets/`** so Unity does not import the tool itself:
 
 ```
 YourUnityProject/
@@ -34,8 +36,10 @@ You need:
 
 * Python 3 with `numpy` and `Pillow` (`pip install numpy Pillow`).
 * The Unity Editor installed and **activated/licensed** (sign in through Unity Hub if needed). The workflow runs Unity in batch mode to create the `.mat` asset.
-* A **URP** (Universal Render Pipeline) or **Built-in** render pipeline project. HDRP is not supported yet.
+* A **URP** (Universal Render Pipeline) or **Built-in** render pipeline project. URP is tested with Unity 6000.3.20f1 (URP 17.3.0); Built-in support is included but has not been run end to end yet. HDRP is not supported yet.
 * Close the Unity Editor for that project while running the tool (Unity locks the project folder while it is open).
+
+> **How to open a terminal in your project folder (Windows):** open the folder in File Explorer, click the address bar, type `powershell`, and press Enter.
 
 ---
 

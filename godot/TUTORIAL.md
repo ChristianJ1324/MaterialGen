@@ -6,9 +6,11 @@ This guide is for using the Godot workflow in your own Godot 4 project. It is wr
 
 ---
 
-## 1. Copy the whole MaterialGen folder into your Godot project
+## 1. Download MaterialGen and copy it into your Godot project
 
-Copy the **entire** MaterialGen folder (not just the `godot` subfolder — the shared Python files at the top level are needed) into your Godot project, for example:
+**New to GitHub?** On the GitHub repo page click the green **Code** button, then **Download ZIP**. Unzip it and rename the folder to `MaterialGen` if it is called `MaterialGen-main`. You do not need a GitHub account or Git.
+
+Now copy the **entire** MaterialGen folder (not just the `godot` subfolder — the shared Python files at the top level are needed) into your Godot project, for example:
 
 ```
 YourGodotProject/
@@ -24,7 +26,9 @@ YourGodotProject/
             └── materialgen_config.json   <-- the file you will edit
 ```
 
-The folder includes a `.gdignore` file, so Godot ignores the tool folder itself. You need Python 3 with `numpy` and `Pillow` installed (`pip install numpy Pillow`), and Godot 4 (the editor is optional — only used for headless import).
+The folder includes a `.gdignore` file, so Godot ignores the tool folder itself. You need Python 3 with `numpy` and `Pillow` installed (`pip install numpy Pillow`), and Godot 4 (tested with Godot 4.7.2). The Godot editor is optional — it is only used for the automatic headless texture import.
+
+> **How to open a terminal in your project folder (Windows):** open the folder in File Explorer, click the address bar, type `powershell`, and press Enter.
 
 ---
 

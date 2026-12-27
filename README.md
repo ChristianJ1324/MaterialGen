@@ -4,7 +4,28 @@ One procedural PBR texture generator with three drop-in engine workflows.
 Each workflow takes the same material types (`pbr`, `emissive`, `glass`,
 `galaxy`) and the same texture sources — a built-in seamless preset or a
 drop-in `--textures_dir` folder (ComfyUI / external texture pack hook) — and
-creates native materials in your project:
+creates native materials in your project.
+
+## Never used GitHub? Start here
+
+You do **not** need a GitHub account or Git to use this. Everything can be downloaded as a ZIP.
+
+1. On this GitHub page, click the green **Code** button, then click **Download ZIP**.
+2. Unzip the downloaded file (for example `MaterialGen-main.zip`). If the unzipped folder is called `MaterialGen-main`, rename it to **`MaterialGen`** so the commands in the tutorials match exactly.
+3. Install **Python 3** from <https://www.python.org/downloads/>. On Windows, tick **"Add python.exe to PATH"** in the installer. Then open a terminal and run:
+   ```powershell
+   pip install numpy Pillow
+   ```
+4. Pick your engine in the table below and follow its tutorial. Each tutorial walks you through copying the tool into your project, changing the folder/naming config, and running it.
+5. Copy the **whole `MaterialGen` folder** into your project — not just the `godot` or `unity` subfolder — because the shared Python files at the top level are needed.
+
+### How to open a terminal in your project folder (Windows)
+
+In File Explorer, open your project folder (the one with your `.uproject`, `project.godot`, or `Assets/` folder), click the address bar, type `powershell`, and press Enter. Or open PowerShell and run `cd "D:\path\to\YourProject"` (keep the quotes if the path has spaces).
+
+The example commands in the tutorials use Windows backslashes (`Tools\MaterialGen\...`). On macOS or Linux, use forward slashes (`Tools/MaterialGen/...`).
+
+## Choose your engine
 
 | Engine | Workflow folder | Config to edit | Plain-English tutorial |
 | --- | --- | --- | --- |
@@ -12,11 +33,18 @@ creates native materials in your project:
 | **Godot 4** | [`godot/`](godot/) | [`godot/materialgen_config.json`](godot/materialgen_config.json) | [`godot/TUTORIAL.md`](godot/TUTORIAL.md) |
 | **Unity** (URP / Built-in) | [`unity/`](unity/) | [`unity/materialgen_config.json`](unity/materialgen_config.json) | [`unity/TUTORIAL.md`](unity/TUTORIAL.md) |
 
+### What is tested and any limits to know
+
+| Engine | Tested with | Things to know |
+| --- | --- | --- |
+| **Unreal** | UE 5.9 on Windows | Built specifically for UE 5.9 (uses UE 5.9 material nodes). The one-click drag-and-drop importer (`ImportMaterial.bat`) is Windows-only; the main CLI is Python. Requires Unreal Editor installed. |
+| **Godot** | Godot 4.7.2 | Works for Godot 4 projects without opening the editor to build materials. Godot is only needed if you want automatic texture import (`--headless --import`); otherwise just open the project in the editor once. |
+| **Unity** | Unity 6000.3.20f1, URP 17.3.0 | URP is tested end to end. Built-in pipeline support is included in the same script but has not been run end to end yet. HDRP is not supported. Requires a Unity Editor that is installed and signed in/activated. Close the Unity Editor for the project while running the tool. |
+
 Shared files at the repo root: `texture_forge.py` (procedural textures and
 external-map discovery/packing), `materialgen_common.py` (CLI options and
 image conversions for Godot/Unity) and `materialgen_config.py` (Unreal config
-loader). Copy the **whole `MaterialGen` folder** into your project so the
-engine workflow can find these shared files.
+loader).
 
 License: [MIT](LICENSE) — free to use, modify, and share.
 
