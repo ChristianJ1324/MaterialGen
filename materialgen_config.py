@@ -169,7 +169,7 @@ def load_config(path: str | os.PathLike | None = None) -> dict:
     data = {}
     if cfg_path.is_file():
         try:
-            data = json.loads(cfg_path.read_text(encoding="utf-8"))
+            data = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
         except json.JSONDecodeError as ex:
             raise ConfigError(f"Could not parse {cfg_path}: {ex}") from ex
     elif path:

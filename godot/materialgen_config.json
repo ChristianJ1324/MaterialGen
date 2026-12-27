@@ -1,0 +1,14 @@
+{
+  "materials_path": "res://Materials",
+  "material_prefix": "M_",
+  "instance_prefix": "MI_",
+  "texture_prefix": "T_",
+  "texture_suffixes": {
+    "basecolor": "BaseColor",
+    "normal": "Normal",
+    "orm": "ORM",
+    "height": "Height"
+  },
+  "working_folder": "Saved/MaterialGen",
+  "godot_executable": ""
+}

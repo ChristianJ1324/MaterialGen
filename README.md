@@ -1,22 +1,51 @@
-# MaterialGen — UE 5.9 procedural material pipeline
+# MaterialGen — procedural material workflows for Unreal, Godot and Unity
+
+One procedural PBR texture generator with three drop-in engine workflows.
+Each workflow takes the same material types (`pbr`, `emissive`, `glass`,
+`galaxy`) and the same texture sources — a built-in seamless preset or a
+drop-in `--textures_dir` folder (ComfyUI / external texture pack hook) — and
+creates native materials in your project:
+
+| Engine | Workflow folder | Config to edit | Plain-English tutorial |
+| --- | --- | --- | --- |
+| **Unreal Engine 5.9** | repo root (`generate_material.py`, `ue_materialgen.py`, ...) | [`materialgen_config.json`](materialgen_config.json) | [`TUTORIAL.md`](TUTORIAL.md) |
+| **Godot 4** | [`godot/`](godot/) | [`godot/materialgen_config.json`](godot/materialgen_config.json) | [`godot/TUTORIAL.md`](godot/TUTORIAL.md) |
+| **Unity** (URP / Built-in) | [`unity/`](unity/) | [`unity/materialgen_config.json`](unity/materialgen_config.json) | [`unity/TUTORIAL.md`](unity/TUTORIAL.md) |
+
+Shared files at the repo root: `texture_forge.py` (procedural textures and
+external-map discovery/packing), `materialgen_common.py` (CLI options and
+image conversions for Godot/Unity) and `materialgen_config.py` (Unreal config
+loader). Copy the **whole `MaterialGen` folder** into your project so the
+engine workflow can find these shared files.
+
+License: [MIT](LICENSE) — free to use, modify, and share.
+
+Requirements: Python 3 with `numpy` and `Pillow`, plus the engine you are
+targeting (UE 5.9, Godot 4, or Unity with URP or the Built-in pipeline).
+
+---
+
+## Unreal workflow (UE 5.9)
 
 Offline + Unreal Editor Python pipeline that builds four reusable **master
 materials** and creates **MaterialInstanceConstant** assets from them, either
 from procedurally generated seamless PBR textures or from a drop-in
-`--textures_dir` folder (ComfyUI / external texture pack hook).
+`--textures_dir` folder.
 
 By default everything it creates lives under `/Game/Sequence/Mats/` (`Masters/` for the masters and defaults, `Generated/` for material instances and their maps). Every path and asset-name pattern can be changed in one small file, [`materialgen_config.json`](materialgen_config.json) — see the
 **[plain-English setup tutorial](TUTORIAL.md)** for using MaterialGen in your own project.
 No existing weapons, characters, enemies, maps, or third-party material packs
 are touched.
 
-## Using this in your own project
+### Using the Unreal workflow in your own project
 
 Copy the `MaterialGen` folder into your project (for example `YourProject/Tools/MaterialGen`), edit `materialgen_config.json` to set your own Unreal content paths and naming prefix/suffix scheme, then run the commands below from your project root. The tool finds your `.uproject` automatically. Full step-by-step instructions — including what every config field means and a before/after example — are in **[TUTORIAL.md](TUTORIAL.md)**.
 
----
+Requirements: UE 5.9 (the CLI defaults to `D:\Unreal\UE_5.9`; override with
+`--engine`, the `UE_EDITOR_CMD` environment variable, or `engine_path` in
+`materialgen_config.json`), Python 3 with `numpy` and `Pillow`.
 
-## Files
+### Files
 
 | File | Runs in | Purpose |
 | --- | --- | --- |
@@ -26,19 +55,13 @@ Copy the `MaterialGen` folder into your project (for example `YourProject/Tools/
 | `run_material_job.py` | Unreal Editor Python | Worker launched by the CLI inside Unreal to import textures and create the instance. |
 | `ue_materialgen.py` | Unreal Editor Python | Shared library: material graphs, texture import/compression, instance creation. |
 | `materialgen_config.py` | Both | Shared config loader/validator (stdlib only). |
-| `materialgen_config.json` | — | **Edit this** to change output paths and naming patterns for your own project. |
+| `materialgen_config.json` | — | **Edit this** to change Unreal output paths and naming patterns. |
 | `ImportMaterial.ps1` / `.bat` | Windows PowerShell | One-click/drag-and-drop PBR importer; reads the same config. |
-| `TUTORIAL.md` | — | Simple step-by-step guide to changing paths and naming for your own project. |
-
-License: [MIT](LICENSE) — free to use, modify, and share.
-
-Requirements: UE 5.9 (the CLI defaults to `D:\Unreal\UE_5.9`; override with
-`--engine`, the `UE_EDITOR_CMD` environment variable, or `engine_path` in
-`materialgen_config.json`), Python 3 with `numpy` and `Pillow`.
+| `TUTORIAL.md` | — | Simple step-by-step guide to changing Unreal paths and naming. |
 
 ---
 
-## CLI quick start
+## Unreal CLI quick start
 
 Run from your Unreal project root (the folder containing your `.uproject`):
 
@@ -225,7 +248,7 @@ CLI options: `--color_a`, `--color_b`, `--intensity`, `--star_intensity`,
 
 ---
 
-## How the CLI executes
+## Unreal: how the CLI executes
 
 1. Generates procedural PNGs (or discovers/packs external maps) under
    `Saved/MaterialGen/`.
@@ -278,3 +301,79 @@ python Tools\MaterialGen\generate_material.py --type galaxy --name MI_Test_Galax
 
 Reports/logs: `Saved/MaterialGen/<Name>_result.json`, `<Name>_ue.log`,
 `Saved/MaterialGen/reports/<Name>_last.json`, `build_masters_report.json`.
+
+---
+
+## Godot workflow (Godot 4)
+
+A separate workflow in [`godot/`](godot/) that writes native Godot text
+resources (`.tres`) next to their PNG maps — no Godot Editor session is needed
+to create the material (the editor is only used optionally for headless import).
+
+| Material type | Godot resource |
+| --- | --- |
+| `pbr` | `ORMMaterial3D` (albedo, normal, ORM, heightmap/parallax, tiling/offset, tint) |
+| `glass` | `StandardMaterial3D` (alpha transparency, two-sided, roughness, IOR-based refraction) |
+| `emissive` | `ShaderMaterial` with an embedded Godot shader (pulse, flicker, noise mask, fresnel rim) |
+| `galaxy` | `ShaderMaterial` with an embedded Godot shader (animated nebula + starfield) |
+
+Outputs (defaults, configurable in [`godot/materialgen_config.json`](godot/materialgen_config.json)):
+
+* Material: `res://Materials/<Folder>/<Name>.tres`
+* PBR textures in the same folder: `T_<Name>_{BaseColor,Normal,ORM,Height}.png`
+* Working files: `Saved/MaterialGen/` relative to the Godot project folder
+
+```powershell
+# Run from your Godot project root (folder containing project.godot)
+python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Concrete --preset concrete
+python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick"
+python Tools\MaterialGen\godot\generate_material.py --type glass --name M_FrostedGlass --tint 0.8,0.9,1.0 --roughness 0.15
+python Tools\MaterialGen\godot\generate_material.py --type emissive --name M_HazardNeon --color 1.0,0.15,0.05 --intensity 12
+python Tools\MaterialGen\godot\generate_material.py --type galaxy --name M_DeepNebula --color_a 0.1,0.02,0.3 --color_b 0.0,0.6,1.0
+```
+
+PNG maps from the procedural generator are DirectX-style; the Godot workflow
+flips the normal green channel to OpenGL automatically. For external
+OpenGL-style normal packs add `--normal_format opengl`.
+
+Full setup, config fields, before/after naming example and troubleshooting:
+**[godot/TUTORIAL.md](godot/TUTORIAL.md)**.
+
+---
+
+## Unity workflow (URP / Built-in)
+
+A separate workflow in [`unity/`](unity/) that converts PBR maps to Unity's
+layouts and creates a native `.mat` asset by running the Unity Editor in batch
+mode. The first run auto-installs its editor helper into
+`Assets/Editor/MaterialGen/MaterialGenUnity.cs`.
+
+* PBR: URP Lit or Built-in Standard material (BaseColor, OpenGL normal,
+  MetallicSmoothness, AO, height map, tiling/offset, tint, normal intensity)
+* Glass: URP Lit / Built-in Standard transparent two-sided material
+* Emissive and Galaxy: custom animated unlit shaders (`MaterialGen/Emissive`,
+  `MaterialGen/Galaxy`) written into the project automatically
+* HDRP is not supported yet (URP and Built-in are)
+
+Outputs (defaults, configurable in [`unity/materialgen_config.json`](unity/materialgen_config.json)):
+
+* Material: `Assets/Materials/<Folder>/<Name>.mat`
+* PBR textures in the same folder:
+  `T_<Name>_{BaseColor,Normal,MetallicSmoothness,AO,Height}.png`
+* Working files: `Saved/MaterialGen/` relative to the Unity project folder
+
+```powershell
+# Run from your Unity project root (folder containing Assets/ and ProjectSettings/)
+python Tools\MaterialGen\unity\generate_material.py --type pbr --name M_Concrete --preset concrete
+python Tools\MaterialGen\unity\generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick"
+python Tools\MaterialGen\unity\generate_material.py --type glass --name M_FrostedGlass --tint 0.8,0.9,1.0 --roughness 0.15
+python Tools\MaterialGen\unity\generate_material.py --type emissive --name M_HazardNeon --color 1.0,0.15,0.05 --intensity 12
+python Tools\MaterialGen\unity\generate_material.py --type galaxy --name M_DeepNebula --color_a 0.1,0.02,0.3 --color_b 0.0,0.6,1.0
+```
+
+The Unity Editor must be installed, activated/licensed, and closed while the
+batch job runs (or at least not blocking the project). Pass `--unity <path to
+Unity.exe>` or set `unity_executable` in the config if it is not auto-detected.
+
+Full setup, config fields, before/after naming example and troubleshooting:
+**[unity/TUTORIAL.md](unity/TUTORIAL.md)**.

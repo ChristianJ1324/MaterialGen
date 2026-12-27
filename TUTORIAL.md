@@ -1,4 +1,7 @@
-# MaterialGen in your own project — simple setup tutorial
+# MaterialGen in your own project — Unreal Engine 5.9 setup tutorial
+
+> This guide covers the **Unreal Engine** workflow (files at the repo root).
+> For Godot 4 see [godot/TUTORIAL.md](godot/TUTORIAL.md); for Unity see [unity/TUTORIAL.md](unity/TUTORIAL.md).
 
 This guide is for taking MaterialGen and using it in a different Unreal Engine 5.9 project. It is written in plain English. You do not need to edit any Python or PowerShell code to change where files go or how they are named — just one small settings file.
 

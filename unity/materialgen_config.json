@@ -1,0 +1,17 @@
+{
+  "materials_path": "Assets/Materials",
+  "shaders_path": "Assets/Materials/MaterialGenShaders",
+  "editor_script_path": "Assets/Editor/MaterialGen/MaterialGenUnity.cs",
+  "material_prefix": "M_",
+  "instance_prefix": "MI_",
+  "texture_prefix": "T_",
+  "texture_suffixes": {
+    "basecolor": "BaseColor",
+    "normal": "Normal",
+    "metallic_smoothness": "MetallicSmoothness",
+    "occlusion": "AO",
+    "height": "Height"
+  },
+  "working_folder": "Saved/MaterialGen",
+  "unity_executable": ""
+}
