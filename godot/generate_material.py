@@ -59,6 +59,23 @@ def _log(quiet: bool, msg: str) -> None:
         print(msg, flush=True)
 
 
+def _godot_candidates(cfg) -> list[str]:
+    found: list[str] = []
+    for base in (
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Godot",
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Godot",
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Godot",
+        Path.home() / "Downloads",
+    ):
+        try:
+            if base.is_dir():
+                for exe in sorted(base.glob("Godot*.exe"), reverse=True):
+                    found.append(str(exe))
+        except OSError:
+            pass
+    return found
+
+
 def _find_godot(args, cfg) -> str | None:
     for cand in (
         args.godot,
@@ -66,6 +83,7 @@ def _find_godot(args, cfg) -> str | None:
         cfg.get("godot_executable"),
         shutil.which("godot"),
         shutil.which("godot4"),
+        *_godot_candidates(cfg),
     ):
         if cand:
             p = Path(cand)

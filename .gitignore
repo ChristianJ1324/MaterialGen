@@ -4,3 +4,5 @@ Saved/
 imports/
 .venv/
 venv/
+build/
+dist/

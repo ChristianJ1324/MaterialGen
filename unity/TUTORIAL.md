@@ -4,14 +4,13 @@ One-click material importer. Use the GUI for the easiest setup, or run the Unity
 
 ## Use the GUI (recommended)
 
-1. Install Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
-2. Close Unity for the project you are importing into.
-3. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder). Keep MaterialGen anywhere; it does not need to be inside your project.
-4. Choose your Unity project folder (the one containing `Assets` and `ProjectSettings`). The engine is detected automatically.
-5. Queue material folders or ZIPs — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs — or add a built-in preset.
-6. Press **Import Materials**. Unity starts in the background and creates the material; open Unity again when it finishes.
+1. Close Unity for the project you are importing into.
+2. Download **`MaterialGen.exe`** from the [v1.0 release](https://github.com/ChristianJ1324/MaterialGen/releases/download/v1.0/MaterialGen.exe) and double-click it. Nothing to install — no Python, no terminal.
+3. Choose your Unity project folder when the picker opens (the one containing `Assets` and `ProjectSettings`). The engine is detected automatically.
+4. Drag a material folder or ZIP onto the MaterialGen window — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs. (Or click **Choose Material Folder…** / **Choose ZIP…**, or try a built-in demo preset.)
+5. Type a material name in the popup (a good one is already filled in) and click **Import Material**. Unity starts in the background and creates the material; open Unity again when it finishes.
 
-You can also drag folders or ZIPs onto `MaterialGen.bat` to open the GUI with them queued.
+You can also drag folders or ZIPs onto `MaterialGen.exe` (or `MaterialGen.bat` when running from source) to open the GUI, ask for the project and material name, then import right away.
 
 Using Unreal or Godot? See [../TUTORIAL.md](../TUTORIAL.md) or [../godot/TUTORIAL.md](../godot/TUTORIAL.md).
 
@@ -31,7 +30,7 @@ YourUnityProject/
 
 You need:
 
-- Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
+- Python 3 with the packages in `requirements.txt` (`pip install -r requirements.txt`).
 - Unity installed and signed in/activated.
 - Close Unity for that project while running the tool.
 - URP or Built-in render pipeline. Tested on Unity 6000.3.20f1 with URP. HDRP isn't supported.

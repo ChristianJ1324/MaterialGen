@@ -1,30 +1,37 @@
 #!/usr/bin/env python3
 """MaterialGen — one-click PBR material importer for Unreal, Godot and Unity.
 
-Double-click MaterialGen.bat (Windows) or run ``python MaterialGen_GUI.py``.
-Choose an engine project, queue any number of downloaded material folders or
-ZIPs (ambientCG, Poly Haven, FreePBR, Patina, etc.), then press Import.
+Download ``MaterialGen.exe`` from the GitHub release and double-click it, or
+run ``python MaterialGen_GUI.py`` from a checkout. Choose your game project,
+then drop a material folder or ZIP anywhere on the window. MaterialGen asks
+for a material name and imports it straight away.
 """
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
 import os
 import queue
-import subprocess
+import struct
 import sys
+import tempfile
 import threading
+import traceback
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, simpledialog, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from materialgen_gui_core import (
+    APP_VERSION,
     ENGINE_LABELS,
     HINTS,
     LABEL_TO_ENGINE,
     PRESETS,
     MaterialSourceItem,
-    build_generator_command,
+    build_generator_arguments,
     create_preset_item,
     create_source_item,
     detect_engine,
@@ -33,6 +40,22 @@ from materialgen_gui_core import (
     resolve_project_folder,
     sanitize_material_name,
 )
+from materialgen_runner import load_engine_generator, resource_root, run_engine_generator
+
+try:  # Native Tk drag-and-drop (bundled into MaterialGen.exe).
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+
+    _DND_BACKEND = "tkdnd"
+    _BaseWindow = TkinterDnD.Tk
+except Exception:  # pragma: no cover - fallback when running from source
+    DND_FILES = None
+    _DND_BACKEND = ""
+    _BaseWindow = tk.Tk
+
+try:  # Fallback accept-files hook when tkinterdnd2 is unavailable.
+    from materialgen_dnd import dropped_paths_hook
+except Exception:  # pragma: no cover
+    dropped_paths_hook = None
 
 TOOL_DIR = Path(__file__).resolve().parent
 
@@ -61,21 +84,185 @@ DANGER = "#dc2626"
 DANGER_SOFT = "#fef2f2"
 
 
-class MaterialGenApp(tk.Tk):
-    def __init__(self) -> None:
+class _QueueStream(io.TextIOBase):
+    """File-like stream that turns generator output into GUI log lines."""
+
+    def __init__(self, msg_queue: queue.Queue) -> None:
+        self.msg_queue = msg_queue
+        self._buffer = ""
+
+    def writable(self) -> bool:
+        return True
+
+    def isatty(self) -> bool:
+        return False
+
+    def write(self, text) -> int:
+        if not isinstance(text, str):
+            text = str(text)
+        self._buffer += text
+        while "\n" in self._buffer:
+            line, self._buffer = self._buffer.split("\n", 1)
+            line = line.rstrip("\r")
+            if line:
+                self.msg_queue.put(("line", line, None))
+        return len(text)
+
+    def flush(self) -> None:
+        if self._buffer.strip():
+            self.msg_queue.put(("line", self._buffer.strip(), None))
+        self._buffer = ""
+
+
+class MaterialNameDialog(tk.Toplevel):
+    """Small modal dialog asking for (and validating) one material name."""
+
+    def __init__(
+        self,
+        parent: tk.Misc,
+        source_name: str,
+        initial: str,
+        existing_names: set[str],
+        engine_label: str,
+    ) -> None:
+        super().__init__(parent)
+        self.result: str | None = None
+        self._existing = {name.lower() for name in existing_names}
+        self.title("Name this material")
+        self.configure(bg=CARD)
+        self.resizable(False, False)
+        self.transient(parent)
+        self.protocol("WM_DELETE_WINDOW", self._cancel)
+        self.bind("<Escape>", lambda _e: self._cancel())
+        self.bind("<Return>", lambda _e: self._submit())
+
+        icon_path = getattr(parent, "_icon_path", None)
+        if icon_path is not None and icon_path.is_file():
+            try:
+                self.iconbitmap(default=str(icon_path))
+            except tk.TclError:
+                pass
+
+        tk.Frame(self, bg=ACCENT, height=5).pack(fill="x")
+        body = tk.Frame(self, bg=CARD)
+        body.pack(fill="both", expand=True, padx=24, pady=20)
+
+        tk.Label(
+            body,
+            text="Name this material",
+            bg=CARD,
+            fg=INK,
+            font=("Segoe UI" if os.name == "nt" else "Helvetica", 15, "bold"),
+        ).pack(anchor="w")
+        tk.Label(
+            body,
+            text=f"{source_name}  ·  importing into {engine_label}",
+            bg=CARD,
+            fg=MUTED,
+            font=("Segoe UI" if os.name == "nt" else "Helvetica", 9),
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(3, 0))
+
+        tk.Label(
+            body,
+            text="Material name",
+            bg=CARD,
+            fg=INK,
+            font=("Segoe UI" if os.name == "nt" else "Helvetica", 9, "bold"),
+        ).pack(anchor="w", pady=(17, 4))
+        self.name_var = tk.StringVar(value=initial or "M_")
+        self.name_entry = ttk.Entry(
+            body,
+            textvariable=self.name_var,
+            style="App.TEntry",
+            width=46,
+            font=("Segoe UI", 11) if os.name == "nt" else ("Helvetica", 11),
+        )
+        self.name_entry.pack(fill="x")
+        self.name_entry.bind("<KeyRelease>", lambda _e: self.error_var.set(""))
+
+        self.error_var = tk.StringVar()
+        tk.Label(
+            body,
+            textvariable=self.error_var,
+            bg=CARD,
+            fg=DANGER,
+            font=("Segoe UI" if os.name == "nt" else "Helvetica", 9),
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(5, 0))
+        tk.Label(
+            body,
+            text="Letters, numbers and underscores only. The M_ prefix is added for you if you leave it off.",
+            bg=CARD,
+            fg=MUTED,
+            font=("Segoe UI" if os.name == "nt" else "Helvetica", 8),
+            wraplength=440,
+            justify="left",
+        ).pack(anchor="w", pady=(2, 0))
+
+        buttons = tk.Frame(body, bg=CARD)
+        buttons.pack(fill="x", pady=(18, 0))
+        ttk.Button(buttons, text="Import Material  →", command=self._submit, style="Primary.TButton").pack(side="right")
+        ttk.Button(buttons, text="Cancel", command=self._cancel, style="Ghost.TButton").pack(side="right", padx=(0, 8))
+
+        self.update_idletasks()
+        width = max(480, self.winfo_reqwidth())
+        height = self.winfo_reqheight()
+        try:
+            x = parent.winfo_rootx() + max(0, (parent.winfo_width() - width) // 2)
+            y = parent.winfo_rooty() + max(0, (parent.winfo_height() - height) // 3)
+        except tk.TclError:
+            x = y = 120
+        self.geometry(f"{width}x{height}+{max(0, x)}+{max(0, y)}")
+        try:
+            self.wait_visibility()
+            self.grab_set()
+        except tk.TclError:
+            pass
+        self.after_idle(self._focus_entry)
+        self.wait_window(self)
+
+    def _focus_entry(self) -> None:
+        try:
+            self.name_entry.focus_set()
+            self.name_entry.selection_range(0, "end")
+            self.name_entry.icursor("end")
+        except tk.TclError:
+            pass
+
+    def _submit(self) -> None:
+        name = sanitize_material_name(self.name_var.get())
+        if not name or name in ("M_", "MI_"):
+            self.error_var.set("Enter a name, for example M_BrickWall.")
+            return
+        if name.lower() in self._existing:
+            self.error_var.set(f"{name} is already waiting to be imported. Choose a different name.")
+            return
+        self.result = name
+        self.destroy()
+
+    def _cancel(self) -> None:
+        self.result = None
+        self.destroy()
+
+
+class MaterialGenApp(_BaseWindow):
+    def __init__(self, auto_prompt: bool = True, initial_sources: list[str] | None = None) -> None:
         super().__init__()
-        self.title("MaterialGen — One-Click Material Importer")
-        width = max(900, min(1140, self.winfo_screenwidth() - 80))
-        height = max(680, min(900, self.winfo_screenheight() - 110))
+        self.title(f"MaterialGen v{APP_VERSION} — One-Click Material Importer")
+        width = max(920, min(1120, self.winfo_screenwidth() - 80))
+        height = max(680, min(860, self.winfo_screenheight() - 80))
         self.geometry(f"{width}x{height}")
-        self.minsize(880, 680)
+        self.minsize(880, 660)
         self.configure(bg=BG)
         self.font_family = "Segoe UI" if os.name == "nt" else "Helvetica"
         self.mono_family = "Cascadia Mono" if os.name == "nt" else "Courier"
-        icon_path = TOOL_DIR / "assets" / "materialgen.ico"
-        if os.name == "nt" and icon_path.is_file():
+        self._icon_path = TOOL_DIR / "assets" / "materialgen.ico"
+        if os.name == "nt" and self._icon_path.is_file():
             try:
-                self.iconbitmap(default=str(icon_path))
+                self.iconbitmap(default=str(self._icon_path))
             except tk.TclError:
                 pass
 
@@ -83,26 +270,32 @@ class MaterialGenApp(tk.Tk):
         self.running = False
         self.msg_queue: queue.Queue = queue.Queue()
         self.edit_widgets: list[tk.Widget] = []
+        self._native_drop = None
+        self._drop_hover = False
+        self._startup_job: str | None = None
+        self._initial_sources = list(initial_sources or [])
+        self._auto_prompt = auto_prompt
 
         self.engine_var = tk.StringVar(value=ENGINE_LABELS["unreal"])
         self.project_var = tk.StringVar()
         self.hint_var = tk.StringVar(value=HINTS["unreal"])
         self.preset_var = tk.StringVar(value=PRESETS[0])
-        self.force_var = tk.BooleanVar(value=False)
-        self.status_var = tk.StringVar(value="Ready — choose a project and add material sources.")
-        self.detail_var = tk.StringVar(
-            value="Tip: select a material for details. Double-click to rename. Drag folders or ZIPs onto MaterialGen.bat to queue them."
-        )
-        self.count_var = tk.StringVar(value="0 materials queued")
+        self.force_var = tk.BooleanVar(value=True)
+        self.status_var = tk.StringVar(value="Choose your project folder to get started.")
+        self.count_var = tk.StringVar(value="0 imports")
 
         self._configure_style()
         self._build_ui()
         self._bind_events()
+        self._install_drop_targets()
         self._on_engine_change()
         self._log("Welcome to MaterialGen.", "heading")
-        self._log("1. Choose your project.   2. Add folders, ZIPs or a preset.   3. Press Import Materials.")
-        self._log("Tip: you can also drag material folders or ZIPs onto MaterialGen.bat.", "muted")
+        self._log("1. Choose your game project.   2. Drop a material folder or ZIP on the window.   3. Type a name — it imports right away.")
+        self._log("You can drop another pack any time. Drag and drop works anywhere on this window.", "muted")
         self._poll_job: str | None = self.after(80, self._poll_queue)
+        if auto_prompt:
+            delay = 350 if self._initial_sources else 550
+            self._startup_job = self.after(delay, self._run_startup)
 
     # ------------------------------------------------------------------ style
     def _configure_style(self) -> None:
@@ -126,7 +319,7 @@ class MaterialGenApp(tk.Tk):
             lightcolor=ACCENT,
             darkcolor=ACCENT,
             focusthickness=0,
-            padding=(18, 10),
+            padding=(16, 9),
             font=(ff, 10, "bold"),
             relief="flat",
         )
@@ -218,7 +411,7 @@ class MaterialGenApp(tk.Tk):
             "Card.TCheckbutton",
             background=CARD,
             foreground=INK,
-            font=(ff, 10),
+            font=(ff, 9),
             focuscolor=CARD,
         )
         style.map("Card.TCheckbutton", background=[("active", CARD)])
@@ -227,17 +420,17 @@ class MaterialGenApp(tk.Tk):
             background="#ffffff",
             fieldbackground="#ffffff",
             foreground=INK,
-            rowheight=31,
+            rowheight=27,
             borderwidth=0,
-            font=(ff, 10),
+            font=(ff, 9),
         )
         style.configure(
             "Queue.Treeview.Heading",
             background=SUBTLE,
             foreground=MUTED,
-            font=(ff, 9, "bold"),
+            font=(ff, 8, "bold"),
             relief="flat",
-            padding=(8, 7),
+            padding=(8, 6),
             borderwidth=0,
         )
         style.map(
@@ -258,37 +451,32 @@ class MaterialGenApp(tk.Tk):
     # --------------------------------------------------------------------- ui
     def _build_ui(self) -> None:
         self._build_header()
-        body = tk.Frame(self, bg=BG)
-        body.pack(fill="both", expand=True, padx=22, pady=(16, 14))
-
-        top = tk.Frame(body, bg=BG)
-        top.pack(fill="x")
-        self._build_project_card(top)
-        self._build_options_card(top)
-        self._build_sources_card(body)
-        self._build_action_bar(body)
-        self._build_log_card(body)
+        self.body = tk.Frame(self, bg=BG)
+        self.body.pack(fill="both", expand=True, padx=22, pady=(12, 12))
+        self._build_project_card(self.body)
+        self._build_drop_card(self.body)
+        self._build_status_bar(self.body)
+        self._build_bottom_cards(self.body)
 
     def _build_header(self) -> None:
-        header = tk.Frame(self, bg=NAVY, height=98)
+        header = tk.Frame(self, bg=NAVY, height=88)
         header.pack(fill="x")
         header.pack_propagate(False)
 
         inner = tk.Frame(header, bg=NAVY)
-        inner.pack(fill="both", expand=True, padx=24, pady=16)
+        inner.pack(fill="both", expand=True, padx=24, pady=14)
         left = tk.Frame(inner, bg=NAVY)
         left.pack(side="left", fill="y")
 
-        logo = tk.Label(
+        tk.Label(
             left,
             text="M",
             bg=ACCENT,
             fg="#ffffff",
-            font=(self.font_family, 20, "bold"),
+            font=(self.font_family, 19, "bold"),
             width=2,
             height=1,
-        )
-        logo.pack(side="left", padx=(0, 13), pady=2)
+        ).pack(side="left", padx=(0, 13), pady=1)
 
         titles = tk.Frame(left, bg=NAVY)
         titles.pack(side="left")
@@ -297,25 +485,36 @@ class MaterialGenApp(tk.Tk):
             text="MaterialGen",
             bg=NAVY,
             fg="#ffffff",
-            font=(self.font_family, 20, "bold"),
+            font=(self.font_family, 19, "bold"),
         ).pack(anchor="w")
         tk.Label(
             titles,
-            text="One-click material importer for Unreal, Godot & Unity",
+            text="Drop a texture pack. Get a ready-to-use material.",
             bg=NAVY,
             fg="#a5b4fc",
             font=(self.font_family, 10),
         ).pack(anchor="w", pady=(1, 0))
 
+        right = tk.Frame(inner, bg=NAVY)
+        right.pack(side="right", anchor="center")
         tk.Label(
-            inner,
+            right,
+            text=f"v{APP_VERSION}",
+            bg=ACCENT,
+            fg="#ffffff",
+            font=(self.font_family, 9, "bold"),
+            padx=11,
+            pady=5,
+        ).pack(side="left", padx=(0, 8))
+        tk.Label(
+            right,
             text="UNREAL  ·  GODOT  ·  UNITY",
             bg=NAVY_SOFT,
             fg="#c7d2fe",
             font=(self.font_family, 8, "bold"),
-            padx=13,
-            pady=7,
-        ).pack(side="right", anchor="center")
+            padx=12,
+            pady=5,
+        ).pack(side="left")
 
     @staticmethod
     def _card(parent: tk.Widget, **kwargs) -> tk.Frame:
@@ -328,216 +527,209 @@ class MaterialGenApp(tk.Tk):
             **kwargs,
         )
 
-    def _step_heading(self, parent: tk.Widget, number: str, title: str, subtitle: str) -> None:
+    def _step_heading(self, parent: tk.Widget, number: str, title: str, subtitle: str) -> tk.Frame:
         row = tk.Frame(parent, bg=CARD)
-        row.pack(fill="x")
         badge = tk.Label(
             row,
             text=number,
             bg=ACCENT_SOFT,
             fg=ACCENT_DARK,
-            font=(self.font_family, 9, "bold"),
+            font=(self.font_family, 10, "bold"),
             width=3,
             pady=4,
         )
-        badge.pack(side="left", padx=(0, 9))
+        badge.pack(side="left", padx=(0, 10))
         text = tk.Frame(row, bg=CARD)
         text.pack(side="left", fill="x", expand=True)
         tk.Label(text, text=title, bg=CARD, fg=INK, font=(self.font_family, 12, "bold")).pack(anchor="w")
         tk.Label(text, text=subtitle, bg=CARD, fg=MUTED, font=(self.font_family, 9)).pack(
             anchor="w", pady=(1, 0)
         )
+        return row
 
     def _build_project_card(self, parent: tk.Widget) -> None:
         card = self._card(parent)
-        card.pack(side="left", fill="both", expand=True, padx=(0, 7))
+        card.pack(fill="x")
         inner = tk.Frame(card, bg=CARD)
-        inner.pack(fill="both", expand=True, padx=16, pady=14)
+        inner.pack(fill="both", expand=True, padx=16, pady=12)
 
-        self._step_heading(inner, "1", "Choose your project", "MaterialGen detects the engine from the project folder.")
+        self._step_heading(
+            inner,
+            "1",
+            "Choose your game project",
+            "Pick your Unreal, Godot or Unity project folder. MaterialGen detects the engine for you.",
+        ).pack(fill="x")
 
-        row = tk.Frame(inner, bg=CARD)
-        row.pack(fill="x", pady=(13, 0))
-        tk.Label(row, text="Engine", bg=CARD, fg=MUTED, font=(self.font_family, 9)).pack(anchor="w")
         controls = tk.Frame(inner, bg=CARD)
-        controls.pack(fill="x", pady=(5, 0))
-
-        self.engine_box = ttk.Combobox(
-            controls,
-            textvariable=self.engine_var,
-            values=list(LABEL_TO_ENGINE.keys()),
-            state="readonly",
-            width=18,
-            style="App.TCombobox",
-        )
-        self.engine_box.pack(side="left", padx=(0, 8))
+        controls.pack(fill="x", pady=(10, 0))
         self.project_entry = ttk.Entry(controls, textvariable=self.project_var, style="App.TEntry")
         self.project_entry.pack(side="left", fill="x", expand=True, padx=(0, 8))
         self.browse_button = ttk.Button(
-            controls, text="Browse…", command=self._browse_project, style="Soft.TButton"
+            controls, text="Choose Project Folder…", command=self._browse_project, style="Soft.TButton"
         )
         self.browse_button.pack(side="left")
-        self.edit_widgets.extend([self.engine_box, self.project_entry, self.browse_button])
 
+        hint_row = tk.Frame(inner, bg=CARD)
+        hint_row.pack(fill="x", pady=(7, 0))
         self.hint_label = tk.Label(
-            inner,
+            hint_row,
             textvariable=self.hint_var,
             bg=CARD,
             fg=MUTED,
             font=(self.font_family, 9),
             justify="left",
             anchor="w",
-            wraplength=560,
         )
-        self.hint_label.pack(fill="x", pady=(8, 0))
-
-    def _build_options_card(self, parent: tk.Widget) -> None:
-        card = self._card(parent, width=300)
-        card.pack(side="right", fill="y", padx=(7, 0))
-        card.pack_propagate(False)
-        inner = tk.Frame(card, bg=CARD)
-        inner.pack(fill="both", expand=True, padx=16, pady=14)
-        self._step_heading(inner, "2", "Options", "Sensible defaults are already set.")
-        self.force_check = ttk.Checkbutton(
-            inner,
-            text="Replace materials with the same name",
-            variable=self.force_var,
-            style="Card.TCheckbutton",
+        self.hint_label.pack(side="left", fill="x", expand=True)
+        self.engine_box = ttk.Combobox(
+            hint_row,
+            textvariable=self.engine_var,
+            values=list(LABEL_TO_ENGINE.keys()),
+            state="readonly",
+            width=18,
+            style="App.TCombobox",
         )
-        self.force_check.pack(anchor="w", pady=(15, 6))
+        self.engine_box.pack(side="right", padx=(12, 0))
         tk.Label(
-            inner,
-            text="Maps are packed, missing AO becomes white, and normals are converted for your engine automatically.",
+            hint_row,
+            text="Engine:",
             bg=CARD,
             fg=MUTED,
             font=(self.font_family, 9),
-            justify="left",
-            wraplength=255,
-        ).pack(anchor="w", pady=(2, 0))
-        self.edit_widgets.append(self.force_check)
+        ).pack(side="right")
+        self.edit_widgets.extend([self.engine_box, self.project_entry, self.browse_button])
 
-    def _build_sources_card(self, parent: tk.Widget) -> None:
+    def _build_drop_card(self, parent: tk.Widget) -> None:
         card = self._card(parent)
-        card.pack(fill="both", expand=False, pady=(14, 0))
+        card.pack(fill="x", pady=(12, 0))
         inner = tk.Frame(card, bg=CARD)
-        inner.pack(fill="both", expand=True, padx=16, pady=14)
+        inner.pack(fill="both", expand=True, padx=16, pady=12)
 
-        heading_row = tk.Frame(inner, bg=CARD)
-        heading_row.pack(fill="x")
-        left = tk.Frame(heading_row, bg=CARD)
-        left.pack(side="left", fill="x", expand=True)
-        self._step_heading(
-            left,
-            "3",
-            "Add material packages",
-            "Folder, ZIP, Patina export, or preset — mix as many as you like.",
+        heading = self._step_heading(
+            inner,
+            "2",
+            "Drop your material",
+            "Any folder of PBR maps or material ZIP works. We'll ask for a name, then import it straight away.",
         )
-        tk.Label(
-            heading_row,
+        heading.pack(fill="x")
+        self.count_badge = tk.Label(
+            heading,
             textvariable=self.count_var,
             bg=ACCENT_SOFT,
             fg=ACCENT_DARK,
             font=(self.font_family, 9, "bold"),
             padx=10,
             pady=5,
-        ).pack(side="right", anchor="n")
+        )
+        self.count_badge.pack(side="right", anchor="n")
+
+        self.drop_zone = tk.Canvas(
+            inner,
+            height=104,
+            bg=ACCENT_SOFT,
+            highlightthickness=0,
+            cursor="hand2",
+        )
+        self.drop_zone.pack(fill="x", pady=(10, 0))
+        self.drop_zone.bind("<Configure>", lambda _e: self._draw_drop_zone())
+        self.drop_zone.bind("<Button-1>", lambda _e: self._browse_folder())
+        self.drop_zone.bind("<Enter>", lambda _e: self._set_drop_hover(True))
+        self.drop_zone.bind("<Leave>", lambda _e: self._set_drop_hover(False))
 
         toolbar = tk.Frame(inner, bg=CARD)
-        toolbar.pack(fill="x", pady=(13, 9))
+        toolbar.pack(fill="x", pady=(10, 0))
+        tk.Label(
+            toolbar,
+            text="No dragging?",
+            bg=CARD,
+            fg=MUTED,
+            font=(self.font_family, 9),
+        ).pack(side="left", padx=(0, 7))
         self.add_folder_button = ttk.Button(
-            toolbar, text="+ Add Folder…", command=self._browse_folder, style="Soft.TButton"
+            toolbar, text="Choose Material Folder…", command=self._browse_folder, style="Soft.TButton"
         )
         self.add_folder_button.pack(side="left", padx=(0, 6))
         self.add_zip_button = ttk.Button(
-            toolbar, text="+ Add ZIPs…", command=self._browse_zip, style="Soft.TButton"
+            toolbar, text="Choose ZIP…", command=self._browse_zip, style="Ghost.TButton"
         )
-        self.add_zip_button.pack(side="left", padx=(0, 12))
-
-        tk.Label(toolbar, text="or preset", bg=CARD, fg=MUTED, font=(self.font_family, 9)).pack(
-            side="left", padx=(0, 5)
+        self.add_zip_button.pack(side="left", padx=(0, 14))
+        tk.Label(toolbar, text="Demo:", bg=CARD, fg=MUTED, font=(self.font_family, 9)).pack(
+            side="left", padx=(0, 4)
         )
         self.preset_box = ttk.Combobox(
             toolbar,
             textvariable=self.preset_var,
             values=list(PRESETS),
             state="readonly",
-            width=11,
+            width=9,
             style="App.TCombobox",
         )
-        self.preset_box.pack(side="left", padx=(0, 5))
+        self.preset_box.pack(side="left", padx=(0, 4))
         self.add_preset_button = ttk.Button(
-            toolbar, text="+ Add Preset", command=self._add_preset, style="Ghost.TButton"
+            toolbar, text="Add", command=self._add_preset, style="Ghost.TButton"
         )
         self.add_preset_button.pack(side="left")
-
-        self.clear_button = ttk.Button(
-            toolbar, text="Clear", command=self._clear_sources, style="Danger.TButton"
+        self.force_check = ttk.Checkbutton(
+            toolbar,
+            text="Replace if a material with this name already exists",
+            variable=self.force_var,
+            style="Card.TCheckbutton",
         )
-        self.clear_button.pack(side="right")
-        self.remove_button = ttk.Button(
-            toolbar, text="Remove", command=self._remove_selected, style="Ghost.TButton"
-        )
-        self.remove_button.pack(side="right", padx=(0, 6))
-        self.rename_button = ttk.Button(
-            toolbar, text="Rename", command=self._rename_selected, style="Ghost.TButton"
-        )
-        self.rename_button.pack(side="right", padx=(0, 6))
+        self.force_check.pack(side="right")
         self.edit_widgets.extend(
             [
                 self.add_folder_button,
                 self.add_zip_button,
                 self.preset_box,
                 self.add_preset_button,
-                self.rename_button,
-                self.remove_button,
-                self.clear_button,
+                self.force_check,
             ]
         )
 
-        tree_frame = tk.Frame(inner, bg=CARD)
-        tree_frame.pack(fill="both", expand=True)
-        columns = ("name", "type", "status", "source")
-        self.queue_tree = ttk.Treeview(
-            tree_frame,
-            columns=columns,
-            show="headings",
-            height=5,
-            style="Queue.Treeview",
-            selectmode="browse",
+    def _draw_drop_zone(self) -> None:
+        canvas = self.drop_zone
+        width = max(canvas.winfo_width(), 400)
+        height = max(canvas.winfo_height(), 104)
+        bg = "#e0e7ff" if self._drop_hover else ACCENT_SOFT
+        canvas.configure(bg=bg)
+        canvas.delete("zone")
+        border = ACCENT if self._drop_hover else "#a5b4fc"
+        canvas.create_rectangle(4, 4, width - 4, height - 4, outline=border, width=2, dash=(8, 5), tags="zone")
+        canvas.create_text(
+            width / 2,
+            27,
+            text="Drop a material folder or ZIP anywhere on this window",
+            fill=INK,
+            font=(self.font_family, 13, "bold"),
+            tags="zone",
         )
-        self.queue_tree.heading("name", text="MATERIAL NAME", anchor="w")
-        self.queue_tree.heading("type", text="TYPE", anchor="w")
-        self.queue_tree.heading("status", text="STATUS", anchor="w")
-        self.queue_tree.heading("source", text="SOURCE", anchor="w")
-        self.queue_tree.column("name", width=170, minwidth=120, anchor="w")
-        self.queue_tree.column("type", width=78, minwidth=65, anchor="w", stretch=False)
-        self.queue_tree.column("status", width=112, minwidth=90, anchor="w", stretch=False)
-        self.queue_tree.column("source", width=520, minwidth=220, anchor="w")
-        self.queue_tree.tag_configure("Done", foreground=SUCCESS)
-        self.queue_tree.tag_configure("Failed", foreground=DANGER)
-        self.queue_tree.tag_configure("Importing", foreground=ACCENT_DARK)
-        scroll = ttk.Scrollbar(tree_frame, orient="vertical", command=self.queue_tree.yview)
-        self.queue_tree.configure(yscrollcommand=scroll.set)
-        self.queue_tree.pack(side="left", fill="both", expand=True)
-        scroll.pack(side="right", fill="y")
-        self.edit_widgets.append(self.queue_tree)
-
-        tk.Label(
-            inner,
-            textvariable=self.detail_var,
-            bg=CARD,
-            fg=MUTED,
+        canvas.create_text(
+            width / 2,
+            52,
+            text="or click here to choose a folder  ·  MaterialGen asks for a name, then imports it for you",
+            fill=MUTED,
             font=(self.font_family, 9),
-            anchor="w",
-        ).pack(fill="x", pady=(7, 0))
+            tags="zone",
+        )
+        canvas.create_text(
+            width / 2,
+            77,
+            text="ambientCG  ·  Poly Haven  ·  FreePBR  ·  Patina  ·  any PBR texture pack",
+            fill=ACCENT_DARK,
+            font=(self.font_family, 8, "bold"),
+            tags="zone",
+        )
 
-    def _build_action_bar(self, parent: tk.Widget) -> None:
+    def _set_drop_hover(self, hover: bool) -> None:
+        if self._drop_hover != hover:
+            self._drop_hover = hover
+            self._draw_drop_zone()
+
+    def _build_status_bar(self, parent: tk.Widget) -> None:
         bar = tk.Frame(parent, bg=BG)
-        bar.pack(fill="x", pady=(12, 8))
-        left = tk.Frame(bar, bg=BG)
-        left.pack(side="left", fill="x", expand=True)
+        bar.pack(fill="x", pady=(10, 8))
         tk.Label(
-            left,
+            bar,
             textvariable=self.status_var,
             bg=BG,
             fg=INK,
@@ -545,26 +737,74 @@ class MaterialGenApp(tk.Tk):
             anchor="w",
         ).pack(fill="x")
         self.progress = ttk.Progressbar(
-            left, style="App.Horizontal.TProgressbar", mode="determinate", maximum=1, value=0
+            bar, style="App.Horizontal.TProgressbar", mode="determinate", maximum=1, value=0
         )
-        self.progress.pack(fill="x", pady=(7, 0), padx=(0, 28))
-        self.run_button = ttk.Button(
-            bar, text="Import Materials  →", command=self._start_run, style="Primary.TButton"
-        )
-        self.run_button.pack(side="right", padx=(16, 0))
-        self.edit_widgets.append(self.run_button)
+        self.progress.pack(fill="x", pady=(5, 0))
 
-    def _build_log_card(self, parent: tk.Widget) -> None:
-        card = tk.Frame(
-            parent,
+    def _build_bottom_cards(self, parent: tk.Widget) -> None:
+        bottom = tk.Frame(parent, bg=BG)
+        bottom.pack(fill="both", expand=True)
+
+        log_card = tk.Frame(
+            bottom,
             bg=NAVY,
             highlightbackground="#1e293b",
             highlightcolor="#1e293b",
             highlightthickness=1,
+            width=390,
         )
-        card.pack(fill="both", expand=True)
+        log_card.pack(side="right", fill="both", padx=(6, 0))
+        log_card.pack_propagate(False)
+        self._build_log_card(log_card)
+
+        queue_card = self._card(bottom)
+        queue_card.pack(side="left", fill="both", expand=True, padx=(0, 6))
+        inner = tk.Frame(queue_card, bg=CARD)
+        inner.pack(fill="both", expand=True, padx=14, pady=11)
+
+        top = tk.Frame(inner, bg=CARD)
+        top.pack(fill="x")
+        tk.Label(
+            top, text="Imports", bg=CARD, fg=INK, font=(self.font_family, 10, "bold")
+        ).pack(side="left")
+        self.clear_button = ttk.Button(
+            top, text="Clear List", command=self._clear_sources, style="Danger.TButton"
+        )
+        self.clear_button.pack(side="right")
+        self.remove_button = ttk.Button(
+            top, text="Remove", command=self._remove_selected, style="Ghost.TButton"
+        )
+        self.remove_button.pack(side="right", padx=(0, 6))
+
+        tree_frame = tk.Frame(inner, bg=CARD)
+        tree_frame.pack(fill="both", expand=True, pady=(7, 0))
+        columns = ("name", "status", "source")
+        self.queue_tree = ttk.Treeview(
+            tree_frame,
+            columns=columns,
+            show="headings",
+            height=4,
+            style="Queue.Treeview",
+            selectmode="browse",
+        )
+        self.queue_tree.heading("name", text="MATERIAL NAME", anchor="w")
+        self.queue_tree.heading("status", text="STATUS", anchor="w")
+        self.queue_tree.heading("source", text="SOURCE", anchor="w")
+        self.queue_tree.column("name", width=150, minwidth=110, anchor="w")
+        self.queue_tree.column("status", width=92, minwidth=75, anchor="w", stretch=False)
+        self.queue_tree.column("source", width=260, minwidth=140, anchor="w")
+        self.queue_tree.tag_configure("Done", foreground=SUCCESS)
+        self.queue_tree.tag_configure("Failed", foreground=DANGER)
+        self.queue_tree.tag_configure("Importing", foreground=ACCENT_DARK)
+        scroll = ttk.Scrollbar(tree_frame, orient="vertical", command=self.queue_tree.yview)
+        self.queue_tree.configure(yscrollcommand=scroll.set)
+        self.queue_tree.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        self.edit_widgets.extend([self.remove_button, self.clear_button])
+
+    def _build_log_card(self, card: tk.Frame) -> None:
         top = tk.Frame(card, bg=NAVY)
-        top.pack(fill="x", padx=14, pady=(10, 4))
+        top.pack(fill="x", padx=14, pady=(9, 4))
         tk.Label(
             top, text="Activity", bg=NAVY, fg="#e2e8f0", font=(self.font_family, 9, "bold")
         ).pack(side="left")
@@ -585,7 +825,7 @@ class MaterialGenApp(tk.Tk):
         ).pack(side="right")
 
         text_frame = tk.Frame(card, bg=NAVY)
-        text_frame.pack(fill="both", expand=True, padx=(14, 6), pady=(0, 10))
+        text_frame.pack(fill="both", expand=True, padx=(12, 4), pady=(0, 8))
         self.log_text = tk.Text(
             text_frame,
             bg=NAVY,
@@ -594,8 +834,8 @@ class MaterialGenApp(tk.Tk):
             relief="flat",
             bd=0,
             wrap="word",
-            height=8,
-            font=(self.mono_family, 9),
+            height=5,
+            font=(self.mono_family, 8),
             padx=2,
             pady=2,
             state="disabled",
@@ -616,17 +856,65 @@ class MaterialGenApp(tk.Tk):
         self.log_text.tag_configure("ok", foreground="#6ee7b7")
         self.log_text.tag_configure("err", foreground="#fca5a5")
         self.log_text.tag_configure("warn", foreground="#fcd34d")
-        self.log_text.tag_configure("heading", foreground="#c7d2fe", font=(self.mono_family, 9, "bold"))
+        self.log_text.tag_configure("heading", foreground="#c7d2fe", font=(self.mono_family, 8, "bold"))
         self.log_text.tag_configure("muted", foreground="#94a3b8")
+        self.log_text.tag_configure("hint", foreground="#a5b4fc")
+
+    # ------------------------------------------------------------- drag/drop
+    def _all_widgets(self, widget: tk.Widget | None = None):
+        widget = widget or self
+        for child in widget.winfo_children():
+            yield child
+            yield from self._all_widgets(child)
+
+    def _install_drop_targets(self) -> None:
+        if _DND_BACKEND == "tkdnd":
+            for widget in (self, *self._all_widgets()):
+                try:
+                    widget.drop_target_register(DND_FILES)  # type: ignore[attr-defined]
+                    widget.dnd_bind("<<Drop>>", self._on_dnd_drop)  # type: ignore[attr-defined]
+                    widget.dnd_bind("<<DropEnter>>", self._on_dnd_enter)  # type: ignore[attr-defined]
+                    widget.dnd_bind("<<DropLeave>>", self._on_dnd_leave)  # type: ignore[attr-defined]
+                except Exception:
+                    continue
+        elif dropped_paths_hook is not None:
+            self._native_drop = dropped_paths_hook(self, self._on_native_drop)
+
+    def _on_native_drop(self, paths: list[str]) -> None:
+        self._handle_drop_paths(paths)
+
+    def _on_dnd_enter(self, _event):
+        self._set_drop_hover(True)
+        return "copy"
+
+    def _on_dnd_leave(self, _event):
+        self._set_drop_hover(False)
+        return "copy"
+
+    def _on_dnd_drop(self, event):
+        self._set_drop_hover(False)
+        try:
+            paths = list(self.tk.splitlist(event.data))
+        except Exception:
+            paths = [str(event.data)]
+        self.after_idle(lambda found=paths: self._handle_drop_paths(found))
+        return getattr(event, "action", None) or "copy"
 
     # ----------------------------------------------------------------- events
     def _bind_events(self) -> None:
         self.engine_box.bind("<<ComboboxSelected>>", lambda _e: self._on_engine_change())
-        self.queue_tree.bind("<<TreeviewSelect>>", lambda _e: self._show_selected_detail())
-        self.queue_tree.bind("<Double-1>", lambda _e: self._rename_selected())
         self.queue_tree.bind("<Delete>", lambda _e: self._remove_selected())
         self.project_var.trace_add("write", lambda *_args: self._preview_project_detection())
         self.protocol("WM_DELETE_WINDOW", self._on_close)
+
+    def _run_startup(self) -> None:
+        self._startup_job = None
+        if self._initial_sources:
+            paths = list(self._initial_sources)
+            self._initial_sources.clear()
+            self._handle_drop_paths(paths)
+        elif not self.project_var.get().strip():
+            self._browse_project()
 
     def _preview_project_detection(self) -> None:
         raw = self.project_var.get().strip().strip('"')
@@ -637,12 +925,12 @@ class MaterialGenApp(tk.Tk):
         if detected:
             label = ENGINE_LABELS[detected]
             if detected != self._current_engine():
-                self.hint_var.set(f"Looks like {label}. Select {label} from the engine menu.")
+                self.hint_var.set(f"Looks like {label}. MaterialGen will switch to it automatically — or pick it from the menu.")
             else:
-                self.hint_var.set(f"{label} project detected. Ready to import.")
+                self.hint_var.set(f"{label} project detected. Ready for a material.")
         elif Path(raw).expanduser().exists():
             self.hint_var.set(
-                "Couldn't detect the engine there. Choose the folder with your .uproject, project.godot or Unity Assets."
+                "Couldn't detect a game project there. Choose the folder with your .uproject, project.godot or Unity Assets."
             )
 
     def _current_engine(self) -> str:
@@ -655,76 +943,180 @@ class MaterialGenApp(tk.Tk):
         else:
             self._preview_project_detection()
 
-    def _browse_project(self) -> None:
-        folder = filedialog.askdirectory(title="Choose your Unreal, Godot or Unity project folder")
-        if not folder:
-            return
-        selected = Path(folder).resolve()
-        detected, root = resolve_project_folder(selected)
-        if detected:
-            self.project_var.set(str(root))
-            self.engine_var.set(ENGINE_LABELS[detected])
-            self.hint_var.set(f"{ENGINE_LABELS[detected]} project detected. Ready to import.")
-            if root != selected:
-                self._log(f"Using {ENGINE_LABELS[detected]} project root: {root}", "ok")
-            else:
-                self._log(f"Selected {ENGINE_LABELS[detected]} project: {root}", "ok")
-        else:
-            self.project_var.set(str(selected))
-            self.hint_var.set("Couldn't detect the engine. Pick it from the menu, or choose the project root folder.")
+    def _browse_project(self) -> bool:
+        if self.running:
+            return False
+        current = self.project_var.get().strip().strip('"')
+        while True:
+            initial = None
+            if current:
+                candidate = Path(current).expanduser()
+                if candidate.is_dir():
+                    initial = str(candidate)
+                elif candidate.parent.is_dir():
+                    initial = str(candidate.parent)
+            folder = filedialog.askdirectory(
+                title="Choose your Unreal, Godot or Unity project folder",
+                initialdir=initial,
+                parent=self,
+            )
+            if not folder:
+                if not self.project_var.get().strip():
+                    self.hint_var.set(
+                        "No project selected yet. Click “Choose Project Folder…” whenever you're ready."
+                    )
+                return False
+            selected = Path(folder).resolve()
+            detected, root = resolve_project_folder(selected)
+            if detected:
+                self.project_var.set(str(root))
+                self.engine_var.set(ENGINE_LABELS[detected])
+                self.hint_var.set(
+                    f"{ENGINE_LABELS[detected]} project detected. Ready — drop a material folder or ZIP anywhere."
+                )
+                if root != selected:
+                    self._log(f"Using {ENGINE_LABELS[detected]} project root: {root}", "ok")
+                else:
+                    self._log(f"Selected {ENGINE_LABELS[detected]} project: {root}", "ok")
+                self.status_var.set("Project ready. Drop a material folder or ZIP on the window.")
+                return True
+            current = str(selected)
+            messagebox.showwarning(
+                "Project not found there",
+                "That folder doesn't look like a game project yet.\n\n"
+                "Pick the folder that contains one of these:\n"
+                "  •  your .uproject file (Unreal Engine)\n"
+                "  •  project.godot (Godot)\n"
+                "  •  the Assets and ProjectSettings folders (Unity)",
+                parent=self,
+            )
+
+    def _ensure_project(self) -> bool:
+        raw = self.project_var.get().strip().strip('"')
+        if raw:
+            detected, root = resolve_project_folder(raw)
+            if detected:
+                label = ENGINE_LABELS[detected]
+                if self.project_var.get() != str(root):
+                    self.project_var.set(str(root))
+                if self.engine_var.get() != label:
+                    self.engine_var.set(label)
+                    self._log(f"Detected {label} project — switched automatically.", "ok")
+                self.hint_var.set(f"{label} project detected. Ready for a material.")
+                return True
+            if Path(raw).expanduser().exists():
+                messagebox.showwarning(
+                    "Project not found there",
+                    "That folder doesn't look like a game project yet. Choose the folder with your "
+                    ".uproject file, project.godot, or Assets and ProjectSettings folders.",
+                    parent=self,
+                )
+        return self._browse_project()
 
     # ----------------------------------------------------------------- queue
-    def _existing_names(self, skip_index: int | None = None) -> set[str]:
-        return {item.material_name for i, item in enumerate(self.items) if i != skip_index}
+    def _existing_names(self) -> set[str]:
+        """Names that are still pending (finished history rows don't block reuse)."""
+        return {
+            item.material_name
+            for item in self.items
+            if item.status in ("Ready", "Waiting", "Importing")
+        }
 
-    def _add_source_paths(self, paths: list[str], quiet: bool = False) -> None:
+    def _ask_material_name(self, item: MaterialSourceItem) -> str | None:
+        dialog = MaterialNameDialog(
+            self,
+            item.display_name,
+            item.material_name,
+            self._existing_names(),
+            ENGINE_LABELS[self._current_engine()],
+        )
+        return dialog.result
+
+    def _handle_drop_paths(self, raw_paths: list[str]) -> None:
         if self.running:
+            self.bell()
+            messagebox.showinfo(
+                "Import in progress",
+                "MaterialGen is still importing a material. Drop this one again as soon as it finishes.",
+                parent=self,
+            )
             return
-        existing_paths = {str(item.path).lower() for item in self.items if item.path is not None}
+        paths = dropped_material_sources([str(p) for p in raw_paths])
+        if not paths:
+            sample = ", ".join(Path(str(p)).name for p in raw_paths[:3]) or "that"
+            self._log(f"Ignored {sample}: not a material folder or ZIP.", "warn")
+            messagebox.showerror(
+                "That's not a material pack",
+                "Drop a folder containing texture maps (PNG, JPG or PSD) or a material .zip download.\n\n"
+                "Good examples: ambientCG ZIPs, Poly Haven ZIPs, FreePBR ZIPs, or a Patina export folder.",
+                parent=self,
+            )
+            return
+        if not self._ensure_project():
+            self.status_var.set("Choose a project folder, then drop your material again.")
+            return
+
         added = 0
+        cancelled = 0
         for raw in paths:
             try:
-                candidate_path = Path(raw).expanduser().resolve()
-                if str(candidate_path).lower() in existing_paths:
-                    if not quiet:
-                        self.status_var.set(f"Already in the queue: {candidate_path.name}")
-                    continue
-                item = create_source_item(candidate_path, self._existing_names())
-                self.items.append(item)
-                existing_paths.add(str(candidate_path).lower())
-                added += 1
+                item = create_source_item(raw, self._existing_names())
             except Exception as ex:
                 self._log(f"Could not add {raw}: {ex}", "err")
                 self.status_var.set(f"Could not add {Path(raw).name}: {ex}")
-        if added:
+                continue
+            name = self._ask_material_name(item)
+            if not name:
+                cancelled += 1
+                self._log(f"Skipped {item.display_name}.", "muted")
+                continue
+            item.material_name = name
+            item.status = "Ready"
+            item.detail = ""
+            self.items.append(item)
+            added += 1
             self._refresh_tree(select_index=len(self.items) - 1)
+            self._log(f"Added {name}  ←  {item.display_name}")
+            self._update_count()
+
+        if added:
             self.status_var.set(
-                f"Added {added} material source{'s' if added != 1 else ''}. Press Import Materials when ready."
+                f"Starting import of {added} material{'s' if added != 1 else ''}…"
             )
-            if not quiet:
-                for item in self.items[-added:]:
-                    self._log(f"Queued {item.material_name}  ←  {item.source_label}")
-        self._update_count()
+            self._start_pending()
+        elif cancelled:
+            self.status_var.set("No material imported. Drop it again whenever you're ready.")
 
     def _browse_folder(self) -> None:
         if self.running:
             return
-        folder = filedialog.askdirectory(title="Choose a material folder (ZIPs can be added together below)")
+        if not self._ensure_project():
+            return
+        folder = filedialog.askdirectory(
+            title="Choose a material folder with your texture maps",
+            parent=self,
+        )
         if folder:
-            self._add_source_paths([folder])
+            self._handle_drop_paths([folder])
 
     def _browse_zip(self) -> None:
         if self.running:
             return
+        if not self._ensure_project():
+            return
         archives = filedialog.askopenfilenames(
             title="Choose one or more material ZIP files",
             filetypes=[("Material ZIP archives", "*.zip"), ("All files", "*.*")],
+            parent=self,
         )
         if archives:
-            self._add_source_paths(list(archives))
+            self._handle_drop_paths(list(archives))
 
     def _add_preset(self) -> None:
         if self.running:
+            return
+        if not self._ensure_project():
+            self.status_var.set("Choose a project folder, then try a demo material.")
             return
         preset = self.preset_var.get()
         try:
@@ -732,11 +1124,18 @@ class MaterialGenApp(tk.Tk):
         except Exception as ex:
             messagebox.showerror("Preset error", str(ex), parent=self)
             return
+        name = self._ask_material_name(item)
+        if not name:
+            self._log(f"Skipped demo preset {preset}.", "muted")
+            self.status_var.set("No material imported.")
+            return
+        item.material_name = name
         self.items.append(item)
         self._refresh_tree(select_index=len(self.items) - 1)
-        self.status_var.set(f"Added preset {preset}. Press Import Materials when ready.")
-        self._log(f"Queued built-in preset {item.material_name} ({preset}).")
+        self._log(f"Added demo material {name} (preset: {preset}).")
         self._update_count()
+        self.status_var.set("Starting import…")
+        self._start_pending()
 
     def _selected_index(self) -> int | None:
         selection = self.queue_tree.selection()
@@ -747,106 +1146,65 @@ class MaterialGenApp(tk.Tk):
         except ValueError:
             return None
 
-    def _show_selected_detail(self) -> None:
-        index = self._selected_index()
-        if index is None or index >= len(self.items):
-            return
-        item = self.items[index]
-        suffix = f"   ·   {item.status}" + (f"   ·   {item.detail}" if item.detail else "")
-        self.detail_var.set(f"{item.material_name}   ·   {item.source_label}{suffix}")
-
     def _refresh_tree(self, select_index: int | None = None) -> None:
         self.queue_tree.delete(*self.queue_tree.get_children())
         for index, item in enumerate(self.items):
+            tag = (item.status,) if item.status in ("Done", "Failed", "Importing") else ()
             self.queue_tree.insert(
                 "",
                 "end",
                 iid=str(index),
-                values=(item.material_name, item.type_label, item.status, item.source_label),
-                tags=(item.status,) if item.status in ("Done", "Failed", "Importing") else (),
+                values=(item.material_name, item.status, item.source_label),
+                tags=tag,
             )
         if select_index is not None and 0 <= select_index < len(self.items):
             iid = str(select_index)
             self.queue_tree.selection_set(iid)
             self.queue_tree.focus(iid)
             self.queue_tree.see(iid)
-            self._show_selected_detail()
         elif self.items:
             self.queue_tree.selection_set("0")
-            self._show_selected_detail()
-        else:
-            self.detail_var.set(
-                "Tip: select a material for details. Double-click to rename. Drag folders or ZIPs onto MaterialGen.bat to queue them."
-            )
 
     def _update_count(self) -> None:
         count = len(self.items)
-        self.count_var.set(f"{count} material{'s' if count != 1 else ''} queued")
+        self.count_var.set(f"{count} import{'s' if count != 1 else ''}")
 
     def _remove_selected(self) -> None:
         if self.running:
             return
         index = self._selected_index()
-        if index is None:
+        if index is None or index >= len(self.items):
             return
         removed = self.items.pop(index)
         next_index = min(index, len(self.items) - 1) if self.items else None
         self._refresh_tree(select_index=next_index)
         self._update_count()
-        self.status_var.set(f"Removed {removed.material_name}.")
-        self._log(f"Removed {removed.display_name} from the queue.", "muted")
+        self.status_var.set(f"Removed {removed.material_name} from the list.")
+        self._log(f"Removed {removed.display_name} from the list.", "muted")
 
     def _clear_sources(self) -> None:
         if self.running or not self.items:
             return
-        if not messagebox.askyesno("Clear queue", "Remove all materials from the queue?", parent=self):
+        if not messagebox.askyesno("Clear import list", "Remove all materials from the import list?", parent=self):
             return
         self.items.clear()
         self._refresh_tree()
         self._update_count()
         self.progress.configure(maximum=1, value=0)
-        self.status_var.set("Queue cleared. Add a folder, ZIP or preset to begin.")
-        self._log("Cleared the material queue.", "muted")
-
-    def _rename_selected(self) -> None:
-        if self.running:
-            return
-        index = self._selected_index()
-        if index is None:
-            return
-        item = self.items[index]
-        raw = simpledialog.askstring(
-            "Rename material",
-            f"Material name for {item.display_name}:",
-            initialvalue=item.material_name,
-            parent=self,
-        )
-        if raw is None:
-            return
-        name = sanitize_material_name(raw)
-        if not name or name in ("M_", "MI_"):
-            messagebox.showerror(
-                "Invalid name", "Use letters, numbers and underscores, for example M_MyMaterial.", parent=self
-            )
-            return
-        if name in self._existing_names(skip_index=index):
-            messagebox.showerror(
-                "Name already used", f"Another queued material is already named {name}. Pick a unique name.", parent=self
-            )
-            return
-        item.material_name = name
-        self._refresh_tree(select_index=index)
-        self._log(f"Renamed {item.display_name} to {name}.")
+        self.status_var.set("List cleared. Drop another material folder or ZIP whenever you're ready.")
+        self._log("Cleared the import list.", "muted")
 
     # ------------------------------------------------------------------- run
     def _dependencies_missing(self) -> list[str]:
+        if getattr(sys, "frozen", False):
+            return []
         return [
             label
             for module, label in (("numpy", "numpy"), ("PIL", "Pillow"))
             if importlib.util.find_spec(module) is None
         ]
 
-    def _start_run(self) -> None:
+    def _start_pending(self) -> None:
         if self.running:
             return
         engine = self._current_engine()
@@ -856,46 +1214,37 @@ class MaterialGenApp(tk.Tk):
             messagebox.showerror("Choose a project", problem, parent=self)
             self.project_entry.focus_set()
             return
-        if not self.items:
-            messagebox.showerror(
-                "Add a material first",
-                "Add a material folder or ZIP, or choose a built-in preset from the menu.",
-                parent=self,
-            )
+        pending = [i for i, item in enumerate(self.items) if item.status == "Ready"]
+        if not pending:
             return
-        names = [item.material_name for item in self.items]
-        duplicates = sorted({name for name in names if names.count(name) > 1})
-        if duplicates:
-            messagebox.showerror(
-                "Duplicate names",
-                "Each queued material needs a unique name. Rename the duplicate: " + ", ".join(duplicates),
-                parent=self,
-            )
-            return
-        for item in self.items:
+        for index in pending:
+            item = self.items[index]
             if item.path is not None and not item.path.exists():
+                item.status = "Failed"
+                self._log(f"Source no longer exists: {item.path}", "err")
                 messagebox.showerror(
                     "Source missing",
-                    f"This source no longer exists:\n{item.path}\n\nRemove it from the queue or restore the file.",
+                    f"This source no longer exists:\n{item.path}\n\nDrop it again or remove it from the list.",
                     parent=self,
                 )
+                self._refresh_tree(select_index=index)
                 return
-
         missing = self._dependencies_missing()
         if missing:
             msg = (
                 "Missing Python packages: "
                 + ", ".join(missing)
-                + "\n\nOpen a terminal and run:\n\npip install numpy Pillow"
+                + "\n\nDownload MaterialGen.exe from the GitHub release instead, or run:\n\npip install -r requirements.txt"
             )
             self._log(msg, "err")
             messagebox.showerror("Install Python packages first", msg, parent=self)
             return
 
-        commands: list[tuple[MaterialSourceItem, list[str], str]] = []
+        jobs: list[tuple[int, MaterialSourceItem, list[str], str]] = []
         try:
-            for item in self.items:
-                cmd, cwd = build_generator_command(
+            for index in pending:
+                item = self.items[index]
+                args, cwd = build_generator_arguments(
                     engine,
                     project,
                     item.material_name,
@@ -903,66 +1252,53 @@ class MaterialGenApp(tk.Tk):
                     preset=item.preset or None,
                     force=bool(self.force_var.get()),
                 )
-                commands.append((item, cmd, cwd))
+                jobs.append((index, item, args, cwd))
         except Exception as ex:
             messagebox.showerror("Could not prepare import", str(ex), parent=self)
             return
 
-        for item in self.items:
-            item.status = "Ready"
-            item.detail = ""
-        self._refresh_tree(select_index=0)
+        for index in pending:
+            self.items[index].status = "Waiting"
+            self.items[index].detail = ""
+        self._refresh_tree(select_index=jobs[0][0])
         self._set_running(True)
-        self.progress.configure(maximum=len(commands), value=0)
-        self.status_var.set(f"Importing 1 of {len(commands)}…")
+        self.progress.configure(maximum=len(jobs), value=0)
+        self.status_var.set(f"Importing 1 of {len(jobs)}…")
         self._log("", None)
-        self._log(f"Starting {len(commands)} material import(s) for {ENGINE_LABELS[engine]}.", "heading")
+        self._log(f"Starting {len(jobs)} material import(s) for {ENGINE_LABELS[engine]}.", "heading")
         if engine == "unity":
-            self._log("Unity runs in the background; the first import can take a little longer.", "muted")
+            self._log("Unity runs in the background; keep it closed for this project. The first import can take a little longer.", "muted")
+        threading.Thread(target=self._worker, args=(engine, jobs), daemon=True).start()
 
-        threading.Thread(target=self._worker, args=(commands,), daemon=True).start()
-
-    def _worker(self, commands: list[tuple[MaterialSourceItem, list[str], str]]) -> None:
-        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-        completed = 0
+    def _worker(self, engine: str, jobs: list[tuple[int, MaterialSourceItem, list[str], str]]) -> None:
+        total = len(jobs)
         failures = 0
-        total = len(commands)
-        for index, (item, cmd, cwd) in enumerate(commands):
-            self.msg_queue.put(("status", index, "Importing", ""))
-            self.msg_queue.put(("line", f"── {item.material_name} ({index + 1}/{total}) ──", "heading"))
+        for position, (index, item, args, _cwd) in enumerate(jobs):
+            self.msg_queue.put(("status", index, "Importing", f"{position + 1}/{total}"))
+            self.msg_queue.put(("line", f"── {item.material_name} ({position + 1}/{total}) ──", "heading"))
+            stream = _QueueStream(self.msg_queue)
+            rc = 1
             try:
-                proc = subprocess.Popen(
-                    cmd,
-                    cwd=cwd,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.STDOUT,
-                    stdin=subprocess.DEVNULL,
-                    text=True,
-                    errors="replace",
-                    creationflags=flags,
-                )
-                try:
-                    if proc.stdout is not None:
-                        for line in proc.stdout:
-                            clean = line.rstrip()
-                            if clean:
-                                self.msg_queue.put(("line", clean, None))
-                    rc = proc.wait()
-                finally:
-                    if proc.stdout is not None:
-                        proc.stdout.close()
-            except Exception as ex:
-                failures += 1
-                self.msg_queue.put(("line", f"ERROR: {ex}", "err"))
-                self.msg_queue.put(("job_done", index, 1))
-                self.msg_queue.put(("progress", index + 1))
-                continue
-            completed += 1
+                with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+                    rc = run_engine_generator(engine, args)
+            except BaseException:
+                stream.write(traceback.format_exc())
+                stream.flush()
+                rc = 1
+            finally:
+                stream.flush()
             if rc != 0:
                 failures += 1
             self.msg_queue.put(("job_done", index, rc))
-            self.msg_queue.put(("progress", index + 1))
+            self.msg_queue.put(("progress", position + 1))
         self.msg_queue.put(("all_done", total, failures))
+
+    def _success_tip(self, engine: str) -> str:
+        if engine == "unreal":
+            return "Open or refresh your Unreal project to see it in the Content Browser."
+        if engine == "godot":
+            return "Open or refresh your Godot project to see it in the FileSystem dock."
+        return "Open Unity again to see it in the Project window."
 
     def _poll_queue(self) -> None:
         try:
@@ -976,13 +1312,16 @@ class MaterialGenApp(tk.Tk):
                     if index < len(self.items):
                         item = self.items[index]
                         item.status = status
-                        item.detail = detail
                         self._update_tree_row(index)
                         if status == "Importing":
                             self._select_row(index)
-                            self.status_var.set(
-                                f"Importing {item.material_name} ({index + 1} of {len(self.items)})…"
-                            )
+                            if detail:
+                                done, _sep, total_jobs = detail.partition("/")
+                                self.status_var.set(
+                                    f"Importing {item.material_name} ({done} of {total_jobs})…"
+                                )
+                            else:
+                                self.status_var.set(f"Importing {item.material_name}…")
                 elif kind == "job_done":
                     _, index, rc = event
                     if index < len(self.items):
@@ -993,7 +1332,7 @@ class MaterialGenApp(tk.Tk):
                             self._log(f"Finished {item.material_name}.", "ok")
                         else:
                             item.status = "Failed"
-                            item.detail = f"Import failed (exit code {rc}). Check Activity above."
+                            item.detail = f"Import failed (exit code {rc}). Check Activity."
                             self._log(f"{item.material_name} failed (exit code {rc}).", "err")
                         self._update_tree_row(index)
                 elif kind == "progress":
@@ -1003,25 +1342,39 @@ class MaterialGenApp(tk.Tk):
                     self._set_running(False)
                     successes = total - failures
                     self.progress.configure(value=total)
+                    engine = self._current_engine()
                     if failures:
                         self.status_var.set(f"Finished with {failures} failed and {successes} created.")
-                        self._log(f"Batch finished: {successes} succeeded, {failures} failed.", "err")
+                        self._log(f"Import finished: {successes} succeeded, {failures} failed.", "err")
+                        first_failed = next(
+                            (i for i, it in enumerate(self.items) if it.status == "Failed"), None
+                        )
+                        if first_failed is not None:
+                            self._select_row(first_failed)
                         messagebox.showwarning(
                             "Some imports failed",
-                            f"{successes} of {total} materials were created.\n\nSelect a failed row and check the Activity log for details.",
+                            f"{successes} of {total} material{'s were' if total != 1 else ' was'} created.\n\n"
+                            "Select the red row and check the Activity panel for the reason. "
+                            "Common fixes: close Unreal/Unity, or make sure the engine is installed.",
                             parent=self,
                         )
                     else:
-                        self.status_var.set(f"Done — {successes} material{'s' if successes != 1 else ''} created.")
+                        self.status_var.set(
+                            f"Done — {successes} material{'s' if successes != 1 else ''} created. Drop another pack any time."
+                        )
                         self._log(f"All {successes} material(s) created successfully.", "ok")
                         messagebox.showinfo(
-                            "Materials ready",
-                            f"{successes} material{'s were' if successes != 1 else ' was'} created.\n\nOpen or refresh your project in {self.engine_var.get()} to see {'them' if successes != 1 else 'it'}.",
+                            "Material ready",
+                            f"{successes} material{'s were' if successes != 1 else ' was'} created.\n\n"
+                            + self._success_tip(engine),
                             parent=self,
                         )
         except queue.Empty:
             pass
-        self._poll_job = self.after(80, self._poll_queue)
+        try:
+            self._poll_job = self.after(80, self._poll_queue)
+        except tk.TclError:
+            self._poll_job = None
 
     def _update_tree_row(self, index: int) -> None:
         if not 0 <= index < len(self.items):
@@ -1033,11 +1386,9 @@ class MaterialGenApp(tk.Tk):
         tags = (item.status,) if item.status in ("Done", "Failed", "Importing") else ()
         self.queue_tree.item(
             iid,
-            values=(item.material_name, item.type_label, item.status, item.source_label),
+            values=(item.material_name, item.status, item.source_label),
             tags=tags,
         )
-        if self.queue_tree.selection() == (iid,):
-            self._show_selected_detail()
 
     def _select_row(self, index: int) -> None:
         iid = str(index)
@@ -1045,7 +1396,6 @@ class MaterialGenApp(tk.Tk):
             self.queue_tree.selection_set(iid)
             self.queue_tree.focus(iid)
             self.queue_tree.see(iid)
-            self._show_selected_detail()
 
     def _set_running(self, running: bool) -> None:
         self.running = running
@@ -1057,7 +1407,6 @@ class MaterialGenApp(tk.Tk):
                     widget.configure(state="disabled" if running else "normal")
             except tk.TclError:
                 pass
-        self.run_button.configure(text="Importing…" if running else "Import Materials  →")
 
     # -------------------------------------------------------------------- log
     def _log(self, message: str, tag: str | None = None) -> None:
@@ -1071,7 +1420,7 @@ class MaterialGenApp(tk.Tk):
                 tag = "warn"
             elif message.startswith("OK:") or "success" in lowered:
                 tag = "ok"
-            elif message.startswith(("Queued", "Selected", "Renamed", "Removed", "Cleared")):
+            elif message.startswith(("Queued", "Selected", "Renamed", "Removed", "Cleared", "Skipped", "Ignored")):
                 tag = "muted"
         self.log_text.configure(state="normal")
         self.log_text.insert("end", message + "\n", tag or ())
@@ -1094,22 +1443,154 @@ class MaterialGenApp(tk.Tk):
         self.destroy()
 
     def destroy(self) -> None:
-        job = getattr(self, "_poll_job", None)
-        if job:
+        for attr in ("_poll_job", "_startup_job"):
+            job = getattr(self, attr, None)
+            if job:
+                try:
+                    self.after_cancel(job)
+                except tk.TclError:
+                    pass
+                setattr(self, attr, None)
+        if self._native_drop is not None:
             try:
-                self.after_cancel(job)
-            except tk.TclError:
+                self._native_drop.uninstall()
+            except Exception:
                 pass
-            self._poll_job = None
-        super().destroy()
+            self._native_drop = None
+        try:
+            super().destroy()
+        except tk.TclError:
+            pass
+
+
+def run_self_test(report_path: str) -> int:
+    """Headless-ish packaging self-test (used by release CI to verify the exe)."""
+    report: dict = {
+        "ok": False,
+        "version": APP_VERSION,
+        "frozen": bool(getattr(sys, "frozen", False)),
+    }
+    try:
+        try:
+            import tkinterdnd2 as _dnd
+
+            probe = _dnd.TkinterDnD.Tk()
+            probe.withdraw()
+            probe.update_idletasks()
+            report["drag_drop"] = str(probe.TkdndVersion)
+            probe.destroy()
+        except Exception as ex:
+            report["drag_drop"] = f"unavailable: {ex}"
+
+        root = resource_root()
+        required_files = [
+            root / "generate_material.py",
+            root / "run_material_job.py",
+            root / "ue_materialgen.py",
+            root / "materialgen_config.json",
+            root / "godot" / "generate_material.py",
+            root / "godot" / "materialgen_config.json",
+            root / "unity" / "generate_material.py",
+            root / "unity" / "materialgen_config.json",
+            root / "unity" / "Editor" / "MaterialGenUnity.cs",
+            root / "unity" / "Shaders" / "MaterialGenEmissive_URP.shader",
+            root / "unity" / "Shaders" / "MaterialGenGalaxy_URP.shader",
+        ]
+        missing_files = [str(path) for path in required_files if not path.is_file()]
+        report["missing_files"] = missing_files
+
+        generators: dict[str, object] = {}
+        for engine in ("unreal", "godot", "unity"):
+            try:
+                load_engine_generator(engine)
+                generators[engine] = True
+            except Exception as ex:
+                generators[engine] = f"failed: {ex}"
+        report["generators_loaded"] = generators
+
+        with tempfile.TemporaryDirectory(prefix="materialgen_selftest_") as temp:
+            project = Path(temp) / "SmokeProject"
+            project.mkdir()
+            (project / "project.godot").write_text("; MaterialGen self-test\n", encoding="utf-8")
+            log = io.StringIO()
+            with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+                rc = run_engine_generator(
+                    "godot",
+                    [
+                        "--type", "pbr",
+                        "--name", "M_MaterialGenSmoke",
+                        "--preset", "metal",
+                        "--texture_res", "64",
+                        "--project", str(project),
+                        "--no_import",
+                        "--quiet",
+                    ],
+                )
+            material = project / "Materials" / "MaterialGenSmoke" / "M_MaterialGenSmoke.tres"
+            report["generator_exit_code"] = rc
+            report["material_created"] = material.is_file()
+            report["log_tail"] = log.getvalue()[-1200:]
+
+            # Also exercise the external FreePBR Unity PSD path in the packaged build.
+            from PIL import Image
+
+            pack = Path(temp) / "GutsUnityPack"
+            pack.mkdir()
+            Image.new("RGB", (2, 2), (10, 20, 30)).save(pack / "guts_albedo.png")
+            Image.new("RGB", (2, 2), (200, 200, 200)).save(pack / "guts_ao.png")
+            Image.new("RGB", (2, 2), (100, 100, 100)).save(pack / "guts_height.png")
+            Image.new("RGB", (2, 2), (128, 240, 255)).save(pack / "guts_normal-ogl.png")
+            header = b"8BPS" + struct.pack(">H6sHIIHH", 1, b"\x00" * 6, 4, 2, 2, 8, 3)
+            planes = b"".join(
+                bytes(channel)
+                for channel in ([0, 64, 128, 192], [0, 0, 0, 0], [0, 0, 0, 0], [255, 191, 128, 0])
+            )
+            (pack / "guts_metallic.psd").write_bytes(header + struct.pack(">I", 0) * 3 + struct.pack(">H", 0) + planes)
+            psd_log = io.StringIO()
+            with contextlib.redirect_stdout(psd_log), contextlib.redirect_stderr(psd_log):
+                psd_rc = run_engine_generator(
+                    "godot",
+                    [
+                        "--type", "pbr",
+                        "--name", "M_GutsPsd",
+                        "--textures_dir", str(pack),
+                        "--project", str(project),
+                        "--no_import",
+                        "--quiet",
+                    ],
+                )
+            psd_material = project / "Materials" / "GutsPsd" / "M_GutsPsd.tres"
+            psd_orm = project / "Materials" / "GutsPsd" / "T_M_GutsPsd_ORM.png"
+            psd_ok = False
+            if psd_rc == 0 and psd_material.is_file() and psd_orm.is_file():
+                with Image.open(psd_orm) as orm_image:
+                    psd_ok = orm_image.convert("RGB").getpixel((0, 0)) == (200, 0, 0)
+            report["freepbr_psd_exit_code"] = psd_rc
+            report["freepbr_psd_ok"] = psd_ok
+            report["ok"] = bool(
+                rc == 0
+                and material.is_file()
+                and psd_ok
+                and not missing_files
+                and all(value is True for value in generators.values())
+            )
+    except Exception:
+        report["error"] = traceback.format_exc()
+
+    out = Path(report_path).expanduser().resolve()
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return 0 if report["ok"] else 1
 
 
 def main(argv: list[str] | None = None) -> int:
-    app = MaterialGenApp()
-    sources = dropped_material_sources(list(sys.argv[1:] if argv is None else argv))
-    if sources:
-        app._add_source_paths(sources, quiet=True)
-        app._log(f"Loaded {len(sources)} dropped material source(s). Choose a project to import.", "heading")
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--self-test" in args:
+        index = args.index("--self-test")
+        report_path = args[index + 1] if index + 1 < len(args) else str(Path(tempfile.gettempdir()) / "materialgen_selftest.json")
+        return run_self_test(report_path)
+    sources = dropped_material_sources(args)
+    app = MaterialGenApp(auto_prompt=not sources, initial_sources=sources)
     app.mainloop()
     return 0
 

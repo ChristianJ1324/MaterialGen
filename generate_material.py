@@ -90,16 +90,91 @@ def find_uproject(explicit: str | None) -> Path:
     raise SystemExit(f"ERROR: no .uproject found in {TOOL_DIR} or its parents (pass --project)")
 
 
+def _unreal_editor_candidates() -> list[Path]:
+    """Auto-discover UnrealEditor-Cmd.exe from the registry and common install folders."""
+    candidates: list[Path] = []
+    if os.name == "nt":
+        try:
+            import winreg
+
+            for view in (getattr(winreg, "KEY_WOW64_64KEY", 0), getattr(winreg, "KEY_WOW64_32KEY", 0)):
+                try:
+                    root = winreg.OpenKey(
+                        winreg.HKEY_LOCAL_MACHINE,
+                        r"SOFTWARE\EpicGames\Unreal Engine",
+                        0,
+                        winreg.KEY_READ | view,
+                    )
+                except OSError:
+                    continue
+                with root:
+                    index = 0
+                    versions: list[str] = []
+                    while True:
+                        try:
+                            versions.append(winreg.EnumKey(root, index))
+                        except OSError:
+                            break
+                        index += 1
+                    for version in sorted(versions, reverse=True):
+                        try:
+                            with winreg.OpenKey(root, version) as key:
+                                install_dir, _ = winreg.QueryValueEx(key, "InstalledDirectory")
+                        except OSError:
+                            continue
+                        if install_dir:
+                            candidates.append(
+                                Path(install_dir) / "Engine" / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe"
+                            )
+        except Exception:
+            pass
+
+    bases = [
+        Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Epic Games",
+        Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / "Epic Games",
+        Path(r"D:\Epic Games"),
+        Path(r"D:\Unreal"),
+        Path(r"C:\Unreal"),
+    ]
+    for base in bases:
+        try:
+            if not base.is_dir():
+                continue
+        except OSError:
+            continue
+        for folder in sorted(base.iterdir(), key=lambda p: p.name.lower(), reverse=True):
+            candidates.append(folder / "Engine" / "Binaries" / "Win64" / "UnrealEditor-Cmd.exe")
+
+    candidates.append(Path(DEFAULT_ENGINE))
+    unique: list[Path] = []
+    seen: set[str] = set()
+    for candidate in candidates:
+        key = str(candidate).lower()
+        if key not in seen:
+            seen.add(key)
+            unique.append(candidate)
+    return unique
+
+
 def find_engine(explicit: str | None, cfg: dict | None = None) -> Path:
     cfg = cfg or {}
-    cand = explicit or os.environ.get("UE_EDITOR_CMD") or cfg.get("engine_path") or DEFAULT_ENGINE
-    p = Path(cand)
-    if not p.is_file():
-        raise SystemExit(
-            f"ERROR: UnrealEditor-Cmd.exe not found at {p}. "
-            "Pass --engine <path>, set UE_EDITOR_CMD, or set engine_path in materialgen_config.json."
-        )
-    return p
+    configured = explicit or os.environ.get("UE_EDITOR_CMD") or cfg.get("engine_path")
+    if configured:
+        p = Path(configured).expanduser()
+        if not p.is_file():
+            raise SystemExit(
+                f"ERROR: UnrealEditor-Cmd.exe not found at {p}. "
+                "Pass --engine <path>, set UE_EDITOR_CMD, or set engine_path in materialgen_config.json."
+            )
+        return p
+    for p in _unreal_editor_candidates():
+        if p.is_file():
+            return p
+    raise SystemExit(
+        "ERROR: Could not find UnrealEditor-Cmd.exe automatically. "
+        "Install Unreal Engine 5.9, pass --engine <path>, set UE_EDITOR_CMD, "
+        "or set engine_path in materialgen_config.json."
+    )
 
 
 # ---------------------------------------------------------------------------

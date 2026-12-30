@@ -1,53 +1,42 @@
 # MaterialGen
 
-**One-click PBR material importer for Unreal Engine, Godot and Unity.**
+**Download one `.exe`. Drop a material pack on the window. Get a ready-to-use material.**
 
-Download a material pack, pick your project, press **Import Materials**, and MaterialGen builds the material and wires every texture for you. No node graphs, no manual slot dragging, no renaming maps by hand.
+MaterialGen is a one-click PBR material importer for **Unreal Engine**, **Godot** and **Unity**, made for people who have never used a game engine before. No Python, no terminal, no node graphs, no dragging textures into slots.
+
+### [Download MaterialGen.exe (v1.0 for Windows)](https://github.com/ChristianJ1324/MaterialGen/releases/download/v1.0/MaterialGen.exe)
+
+[All releases](https://github.com/ChristianJ1324/MaterialGen/releases) · [Screenshot](docs/screenshot.png)
 
 ![MaterialGen GUI](docs/screenshot.png)
 
+## How to use it
+
+1. **Download `MaterialGen.exe`** from the release link above and double-click it. Nothing to install.
+   - If Windows shows "Windows protected your PC", click **More info → Run anyway** (the app is new and not code-signed yet).
+2. **Choose your game project** when the folder picker opens. Pick the folder that contains your `.uproject` (Unreal), `project.godot` (Godot), or `Assets` + `ProjectSettings` (Unity). MaterialGen detects the engine automatically. Picking a subfolder inside a project works too.
+3. **Drag a material folder or ZIP anywhere onto the MaterialGen window.**
+   - You can also click **Choose Material Folder…** or **Choose ZIP…**.
+   - MaterialGen asks for a **material name** (a good name is filled in already — press Enter to accept it or type your own).
+4. Press **Import Material**. MaterialGen builds the material, wires every texture and saves it into your project. The result appears in the **Imports** list, with details in **Activity**.
+5. That's it. Drop another folder or ZIP whenever you want; the window stays open for the next pack.
+
+> **Before importing:** close Unreal or Unity for the target project. Unity must also be signed in and activated. Godot can stay open, and its headless import runs automatically if Godot is found.
+
+If material names are reused, **Replace if a material with this name already exists** is ticked by default. Untick it if you'd rather keep the existing material and use a new name.
+
+No texture pack handy? Pick a built-in demo from the dropdown (`concrete`, `brick`, `metal`, `wood`, `asphalt`, `plaster`) and click **Add**.
+
 ## What it does
 
-- **One simple GUI** — pick your project once and the engine is detected automatically.
-- **Batch imports** — queue as many folders, ZIPs and presets as you like and import them in one run.
+- **Drag, name, import** — the whole workflow. No editing config files or typing commands.
+- **Finds your engine automatically** — Unreal, Godot and Unity projects are detected from the project folder.
 - **Works with the big free libraries** — ambientCG, Poly Haven, FreePBR, Patina exports and generic PBR packs.
 - **Fixes maps automatically** — packs AO / Roughness / Metallic into ORM, fills missing AO with white, and selects or converts the right normal map for your engine.
 - **FreePBR ready** — supports both Unreal-style and Unity-style FreePBR layouts, including `metallic.psd` files that store metallic in RGB and smoothness in alpha.
-- **Built-in presets** — no textures handy? Try `concrete`, `brick`, `metal`, `wood`, `asphalt` or `plaster`.
-- **Beginner-friendly, advanced when you want it** — use the file dialogs in the GUI, or drag folders and ZIPs straight onto `MaterialGen.bat`.
-
-## Super quick start
-
-You do not need Git or a GitHub account. Just download the ZIP and double-click the launcher.
-
-1. Click the green **Code** button on GitHub, then **Download ZIP**.
-2. Unzip it. If the folder is called `MaterialGen-main`, rename it to `MaterialGen`.
-3. Install Python 3 from <https://www.python.org/downloads/>. On Windows, tick **"Add python.exe to PATH"** in the installer.
-4. Open a terminal in the MaterialGen folder and install the two dependencies:
-   ```powershell
-   pip install -r requirements.txt
-   ```
-   (Or `pip install numpy Pillow`.)
-5. Double-click **`MaterialGen.bat`** (or run `python MaterialGen_GUI.py`).
-
-Then, in the window:
-
-1. **Choose your project** — pick the project root folder. MaterialGen detects Unreal, Godot or Unity, even if you pick a subfolder inside the project.
-2. **Add material packages** — click **+ Add Folder…**, **+ Add ZIPs…** to select several at once, or add a **preset**.
-3. **Press Import Materials** — each queued item shows its status, and the Activity panel logs the details.
-
-Names are generated automatically, for example:
-
-| Source | Default material name |
-| --- | --- |
-| `MetalPlates004_4K-PNG.zip` | `M_MetalPlates004` |
-| `marble_01_2k.zip` | `M_Marble01` |
-| `guts-ue.zip` | `M_GutsUe` |
-| `guts-unity.zip` | `M_GutsUnity` |
-
-Double-click any queued material to rename it. Duplicate names are avoided automatically by adding `_2`, `_3`, and so on. To overwrite a material that already exists in your project, tick **Replace materials with the same name**.
-
-> Close Unreal or Unity for the target project before importing. Unity must also be signed in and activated.
+- **Batch friendly** — drop several folders or ZIPs at once and name each one; they import one after another.
+- **Built-in presets** — try a procedural material even with no textures.
+- **Advanced when you want it** — the source tree still includes the command-line generators and the Unreal drag/drop launcher.
 
 ## Supported material packs
 
@@ -69,42 +58,55 @@ How maps are handled:
 - Thumbnails, `preview` images, `spec` maps and scene files are ignored.
 - FreePBR `metallic.psd` is unpacked into metallic + roughness for the ORM pipeline, and converted back to Unity's MetallicSmoothness map for Unity.
 
-## Advanced: drag and drop onto the launchers
+Example automatic names (you can change any of them in the name prompt):
 
-- **Drag folders or ZIPs onto `MaterialGen.bat`** — the GUI opens with those materials already queued. Handy when you do not want to click through the file dialogs.
-- **Drag folders or ZIPs onto `ImportMaterial.bat`** (Unreal only) — the classic terminal-style one-click importer, with multi-file support and prompts for each material name. For example:
-  ```powershell
-  ImportMaterial.bat -NoPause -DryRun "D:\Textures\guts-ue.zip"
-  ```
-  Use `-DryRun` to check discovered paths and names without launching Unreal.
-
-Keep the MaterialGen folder anywhere on your computer. It does not need to be copied into your project for the GUI.
+| Source | Suggested name |
+| --- | --- |
+| `MetalPlates004_4K-PNG.zip` | `M_MetalPlates004` |
+| `marble_01_2k.zip` | `M_Marble01` |
+| `guts-ue.zip` | `M_GutsUe` |
+| `guts-unity.zip` | `M_GutsUnity` |
 
 ## Engine guides
 
 ### Unreal Engine 5
 
-The GUI works out of the box. The first import builds the master materials in the background, which takes a minute; later imports are quick.
-
-Want the Unreal-only console launcher instead? Copy the whole folder into `YourProject/Tools/MaterialGen`, then double-click `ImportMaterial.bat`.
+- Close Unreal for that project before importing.
+- The first import builds a few master materials in the background and takes about a minute; later imports are quick.
+- Everything is saved under `Content/Sequence/Mats/Generated/` by default.
+- MaterialGen finds Unreal automatically from the registry or common install folders. If yours is somewhere unusual, set `UE_EDITOR_CMD` or `engine_path` in `materialgen_config.json` when running from source.
 
 Full details and config options: [TUTORIAL.md](TUTORIAL.md)
 
 ### Godot 4
 
-The GUI works out of the box. MaterialGen writes a `.tres` material and its PNG maps, and runs Godot's headless import if Godot is available on your PATH (otherwise open the project in the editor once).
+- MaterialGen writes a `.tres` material and its PNG maps into `res://Materials/<Name>/`.
+- If `godot` is on your PATH or found in a common install folder, MaterialGen runs Godot's headless import for you. Otherwise, open the project in the editor once to import the PNG textures.
 
 Full details and config options: [godot/TUTORIAL.md](godot/TUTORIAL.md)
 
 ### Unity
 
-The GUI works out of the box. Close Unity for that project first; it reopens in the background to create the material. URP and Built-in are supported; HDRP is not.
+- Close Unity for that project first. MaterialGen starts Unity in the background to create the material, then you can open Unity again.
+- Unity must be installed through Unity Hub (auto-detected) and signed in/activated.
+- URP and Built-in render pipelines are supported. HDRP is not.
+- MaterialGen installs its small editor helper into `Assets/Editor/MaterialGen/MaterialGenUnity.cs` automatically.
 
 Full details and config options: [unity/TUTORIAL.md](unity/TUTORIAL.md)
 
-## Command line
+## Run from source (optional)
 
-The GUI calls the same simple generators, so you can also script imports directly:
+You only need this if you want to modify MaterialGen or run the command-line tools. The released `.exe` already includes everything.
+
+1. Download or clone this repo.
+2. Install Python 3, then run `pip install -r requirements.txt`.
+3. Double-click **`MaterialGen.bat`** (or run `python MaterialGen_GUI.py`).
+
+Folders or ZIPs dropped onto `MaterialGen.exe` or `MaterialGen.bat` open the GUI, ask for the project and material name, then import right away.
+
+### Command line
+
+The GUI uses the same generators, so advanced users can script imports:
 
 ```powershell
 python generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick" --project "D:\Projects\MyGame\MyGame.uproject"
@@ -114,15 +116,32 @@ python unity\generate_material.py --type pbr --name M_Concrete --preset concrete
 
 When MaterialGen is copied inside a project, `--project` can be omitted.
 
+Unreal-only legacy launcher: copy the whole folder into `YourProject/Tools/MaterialGen` and double-click `ImportMaterial.bat`. It accepts dragged folders/ZIPs and supports dry runs:
+
+```powershell
+ImportMaterial.bat -NoPause -DryRun "D:\Textures\guts-ue.zip"
+```
+
 For all options, paths and naming settings, see [TUTORIAL.md](TUTORIAL.md), [godot/TUTORIAL.md](godot/TUTORIAL.md) and [unity/TUTORIAL.md](unity/TUTORIAL.md).
+
+## Building the Windows release
+
+The release exe is built by `.github/workflows/release.yml` on Windows with PyInstaller. To build it locally:
+
+```powershell
+pip install -r requirements.txt pyinstaller
+python -m unittest discover -s tests -v
+python -m PyInstaller --noconfirm --clean MaterialGen.spec
+.\dist\MaterialGen.exe --self-test "$env:TEMP\materialgen_selftest.json"
+```
+
+The self-test checks the bundled drag-and-drop library, generator modules and a real Godot material import without needing a Godot install. Pushing a tag like `v1.0` builds `dist/MaterialGen.exe`, verifies it and attaches it to the GitHub release.
 
 ## Good to know
 
-- Needs Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
-- Unreal workflow is for UE 5.9. The Unreal `ImportMaterial.bat` one-click importer is Windows only.
-- Godot workflow tested on Godot 4.7.2.
-- Unity workflow tested on Unity 6 with URP. Built-in support is included but tested less. HDRP is not supported.
-- Output folders, prefixes and texture suffixes can be changed in each workflow's config JSON; the engine guides show how.
-- The GUI and its `.bat` launchers are designed for Windows. On macOS/Linux, run `python MaterialGen_GUI.py` and use the command-line generators.
+- The release exe is for **Windows 10/11 (64-bit)**. It bundles Python, NumPy, Pillow and native drag-and-drop support.
+- Building from source and the Unreal `ImportMaterial.bat` launcher are also Windows-focused.
+- Unreal workflow is for UE 5.9. Godot workflow tested on Godot 4.7.2. Unity workflow tested on Unity 6000.3.20f1 with URP; Built-in is included but tested less.
+- Output folders, prefixes and texture suffixes can be changed in each workflow's config JSON when running from source; the engine guides show how.
 
 License: [MIT](LICENSE)

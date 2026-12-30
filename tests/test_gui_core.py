@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import contextlib
+import io
 import sys
 import tempfile
 import time
+import types
 import unittest
 import zipfile
 from pathlib import Path
@@ -15,6 +18,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import materialgen_gui_core as core
+import materialgen_runner as runner
 
 
 class GuiCoreTests(unittest.TestCase):
@@ -135,6 +139,15 @@ class GuiCoreTests(unittest.TestCase):
         self.assertNotIn("--textures_dir", unity_cmd)
         self.assertEqual(Path(unity_cwd), self.unity.resolve())
 
+        unity_args, _cwd = core.build_generator_arguments(
+            "unity", str(self.unity), "M_Concrete", preset="concrete", force=True
+        )
+        self.assertEqual(unity_args[:2], ["--type", "pbr"])
+        self.assertIn("--preset", unity_args)
+        self.assertIn("--force", unity_args)
+        self.assertNotIn(str(ROOT / "unity" / "generate_material.py"), unity_args)
+        self.assertEqual(core.engine_script_path("godot"), ROOT / "godot" / "generate_material.py")
+
         with self.assertRaises(ValueError):
             core.build_generator_command("godot", str(self.unreal), "M_Test", preset="concrete")
         with self.assertRaises(ValueError):
@@ -168,19 +181,38 @@ class GuiSmokeTests(unittest.TestCase):
 
     def _make_app(self):
         try:
-            app = self.gui.MaterialGenApp()
+            app = self.gui.MaterialGenApp(auto_prompt=False)
         except Exception as ex:
             self.skipTest(f"Tk display is unavailable: {ex}")
         app.withdraw()
         app.update_idletasks()
         return app
 
-    def test_browse_resolves_subfolder_and_queues_sources(self) -> None:
-        project = self.root / "GodotGame"
+    def _make_godot_project(self, name: str = "GodotGame") -> tuple[Path, Path]:
+        project = self.root / name
         scenes = project / "scenes"
         scenes.mkdir(parents=True)
         (project / "project.godot").write_text("; test\n", encoding="utf-8")
+        return project, scenes
 
+    def _make_zip_pack(self) -> Path:
+        pack = self.root / "brick_pack"
+        if not pack.exists():
+            pack.mkdir()
+            Image.new("RGB", (2, 2), (120, 60, 40)).save(pack / "brick_albedo.png")
+            Image.new("RGB", (2, 2), (200, 200, 200)).save(pack / "brick_ao.png")
+            Image.new("RGB", (2, 2), (100, 100, 100)).save(pack / "brick_height.png")
+            Image.new("RGB", (2, 2), (200, 200, 200)).save(pack / "brick_metallic.png")
+            Image.new("RGB", (2, 2), (80, 80, 80)).save(pack / "brick_roughness.png")
+            Image.new("RGB", (2, 2), (128, 240, 255)).save(pack / "brick_normal-ogl.png")
+        archive = self.root / "guts-unity.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            for path in pack.iterdir():
+                zf.write(path, path.name)
+        return archive
+
+    def test_browse_resolves_subfolder_and_drop_queues_sources(self) -> None:
+        project, scenes = self._make_godot_project()
         source = self.root / "Patina_Brick"
         source.mkdir()
         (source / "albedo.png").write_bytes(b"placeholder")
@@ -191,20 +223,29 @@ class GuiSmokeTests(unittest.TestCase):
         app = self._make_app()
         try:
             with mock.patch.object(self.gui.filedialog, "askdirectory", return_value=str(scenes)):
-                app._browse_project()
+                self.assertTrue(app._browse_project())
             self.assertEqual(app.engine_var.get(), "Godot 4")
             self.assertEqual(app.project_var.get(), str(project.resolve()))
             self.assertIn("project detected", app.hint_var.get())
 
-            app._add_source_paths([str(archive), str(source)], quiet=True)
-            app._add_preset()
-            self.assertEqual([item.material_name for item in app.items], ["M_Marble01", "M_PatinaBrick", "M_Concrete"])
+            answers = iter(["M_MarbleCustom", "M_PatinaBrick", "M_ConcreteDemo"])
+            with (
+                mock.patch.object(app, "_ask_material_name", side_effect=lambda _item: next(answers)),
+                mock.patch.object(app, "_start_pending") as start_pending,
+            ):
+                app._handle_drop_paths([str(archive), str(source)])
+                app._add_preset()
+            self.assertEqual(
+                [item.material_name for item in app.items],
+                ["M_MarbleCustom", "M_PatinaBrick", "M_ConcreteDemo"],
+            )
             self.assertEqual(len(app.queue_tree.get_children()), 3)
-            self.assertEqual(app.count_var.get(), "3 materials queued")
+            self.assertEqual(app.count_var.get(), "3 imports")
+            self.assertEqual(start_pending.call_count, 2)
 
             app._refresh_tree(select_index=1)
             app._remove_selected()
-            self.assertEqual([item.material_name for item in app.items], ["M_Marble01", "M_Concrete"])
+            self.assertEqual([item.material_name for item in app.items], ["M_MarbleCustom", "M_ConcreteDemo"])
 
             app._set_running(True)
             app._set_running(False)
@@ -212,38 +253,60 @@ class GuiSmokeTests(unittest.TestCase):
         finally:
             app.destroy()
 
-    def test_gui_batch_import_runs_generator(self) -> None:
-        project = self.root / "GodotGame"
-        project.mkdir()
-        (project / "project.godot").write_text("; test\n", encoding="utf-8")
-
-        pack = self.root / "brick_pack"
-        pack.mkdir()
-        Image.new("RGB", (2, 2), (120, 60, 40)).save(pack / "brick_albedo.png")
-        Image.new("RGB", (2, 2), (200, 200, 200)).save(pack / "brick_ao.png")
-        Image.new("RGB", (2, 2), (100, 100, 100)).save(pack / "brick_height.png")
-        Image.new("RGB", (2, 2), (200, 200, 200)).save(pack / "brick_metallic.png")
-        Image.new("RGB", (2, 2), (80, 80, 80)).save(pack / "brick_roughness.png")
-        Image.new("RGB", (2, 2), (128, 240, 255)).save(pack / "brick_normal-ogl.png")
-        archive = self.root / "guts-unity.zip"
+    def test_drop_event_parses_paths_with_spaces(self) -> None:
+        project, _scenes = self._make_godot_project()
+        folder = self.root / "Material Folder With Spaces"
+        folder.mkdir()
+        archive = self.root / "pack with spaces.zip"
         with zipfile.ZipFile(archive, "w") as zf:
-            for path in pack.iterdir():
-                zf.write(path, path.name)
+            zf.writestr("note.txt", "x")
 
         app = self._make_app()
         try:
-            app.engine_var.set("Godot 4")
             app.project_var.set(str(project))
-            app._add_source_paths([str(archive)], quiet=True)
-            self.assertEqual(app.items[0].material_name, "M_GutsUnity")
+            app.engine_var.set("Godot 4")
+            received: list[list[str]] = []
+            with mock.patch.object(app, "_handle_drop_paths", side_effect=lambda paths: received.append(paths)):
+                event = types.SimpleNamespace(data="{" + str(folder) + "} {" + str(archive) + "}", action="copy")
+                self.assertEqual(app._on_dnd_drop(event), "copy")
+                app.update()
+            self.assertEqual(received, [[str(folder), str(archive)]])
+        finally:
+            app.destroy()
 
+    def test_cancelled_name_prompt_does_not_import(self) -> None:
+        project, _scenes = self._make_godot_project()
+        archive = self._make_zip_pack()
+        app = self._make_app()
+        try:
+            app.project_var.set(str(project))
             with (
+                mock.patch.object(app, "_ask_material_name", return_value=None),
+                mock.patch.object(app, "_start_pending") as start_pending,
+            ):
+                app._handle_drop_paths([str(archive)])
+            start_pending.assert_not_called()
+            self.assertEqual(app.items, [])
+            self.assertIn("No material imported", app.status_var.get())
+        finally:
+            app.destroy()
+
+    def test_gui_drop_auto_prompts_name_and_imports(self) -> None:
+        project, _scenes = self._make_godot_project()
+        archive = self._make_zip_pack()
+        app = self._make_app()
+        try:
+            app.project_var.set(str(project))
+            with (
+                mock.patch.object(app, "_ask_material_name", return_value="M_MyBrickWall") as ask_name,
                 mock.patch.object(self.gui.messagebox, "showinfo") as showinfo,
                 mock.patch.object(self.gui.messagebox, "showwarning") as showwarning,
                 mock.patch.object(self.gui.messagebox, "showerror") as showerror,
             ):
-                app._start_run()
-                self.assertTrue(app.running)
+                app._handle_drop_paths([str(archive)])
+                self.assertTrue(ask_name.called)
+                self.assertEqual(ask_name.call_args.args[0].display_name, "guts-unity.zip")
+                self.assertEqual(app.engine_var.get(), "Godot 4")
                 deadline = time.time() + 45
                 while app.running and time.time() < deadline:
                     app.update()
@@ -254,12 +317,71 @@ class GuiSmokeTests(unittest.TestCase):
             showerror.assert_not_called()
             showwarning.assert_not_called()
             showinfo.assert_called_once()
+            self.assertEqual(app.items[0].material_name, "M_MyBrickWall")
             self.assertEqual(app.items[0].status, "Done")
-            material_file = project / "Materials" / "GutsUnity" / "M_GutsUnity.tres"
+            material_file = project / "Materials" / "MyBrickWall" / "M_MyBrickWall.tres"
             self.assertTrue(material_file.is_file())
-            self.assertIn("GutsUnity", app.status_var.get() + app.log_text.get("1.0", "end"))
+            self.assertIn("MyBrickWall", app.status_var.get() + app.log_text.get("1.0", "end"))
         finally:
             app.destroy()
+
+    def test_self_test_mode_creates_material(self) -> None:
+        report_path = self.root / "self_test.json"
+        self.assertEqual(self.gui.run_self_test(str(report_path)), 0)
+        import json
+
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertTrue(report["ok"])
+        self.assertTrue(report["material_created"])
+        self.assertEqual(report["generator_exit_code"], 0)
+        self.assertNotIn("error", report)
+
+
+class RunnerTests(unittest.TestCase):
+    def test_in_process_runner_loads_godot_generator(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="materialgen_runner_test_") as temp:
+            root = Path(temp)
+            project = root / "GodotGame"
+            project.mkdir()
+            (project / "project.godot").write_text("; test\n", encoding="utf-8")
+            log = io.StringIO()
+            with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+                rc = runner.run_engine_generator(
+                    "godot",
+                    [
+                        "--type", "pbr",
+                        "--name", "M_PresetDemo",
+                        "--preset", "brick",
+                        "--texture_res", "64",
+                        "--project", str(project),
+                        "--no_import",
+                    ],
+                )
+            self.assertEqual(rc, 0, log.getvalue())
+            self.assertTrue((project / "Materials" / "PresetDemo" / "M_PresetDemo.tres").is_file())
+            self.assertIn("OK: Godot material created", log.getvalue())
+            bad_log = io.StringIO()
+            with contextlib.redirect_stdout(bad_log), contextlib.redirect_stderr(bad_log):
+                self.assertEqual(runner.run_engine_generator("godot", ["--bad-arg"]), 2)
+
+    def test_queue_stream_splits_lines(self) -> None:
+        import queue
+
+        messages: queue.Queue = queue.Queue()
+        stream = self.gui_stream(messages)
+        stream.write("first line\nsecond")
+        stream.write(" line\n\nthird")
+        stream.flush()
+        lines = []
+        while not messages.empty():
+            lines.append(messages.get_nowait())
+        self.assertEqual([item[1] for item in lines], ["first line", "second line", "third"])
+
+    @staticmethod
+    def gui_stream(messages):
+        import MaterialGen_GUI as gui
+
+        return gui._QueueStream(messages)
 
 
 if __name__ == "__main__":

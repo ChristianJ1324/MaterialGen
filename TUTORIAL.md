@@ -4,13 +4,13 @@ One-click material importer. Use the GUI for the easiest setup, or the Unreal-on
 
 ## 1. Use the GUI (recommended)
 
-1. Install Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
-2. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder). Keep MaterialGen anywhere; it does not need to be inside your project.
-3. Choose your Unreal project folder (the one containing the `.uproject`). Close Unreal for that project first.
-4. Queue as many material folders or ZIPs as you like — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs — or add a built-in preset.
-5. Press **Import Materials**. The first run builds a few master materials in the background and takes about a minute; later runs are much faster.
+1. Download **`MaterialGen.exe`** from the [v1.0 release](https://github.com/ChristianJ1324/MaterialGen/releases/download/v1.0/MaterialGen.exe) and double-click it. Nothing to install — no Python, no terminal.
+2. Choose your Unreal project folder when the picker opens (the one containing the `.uproject`). Close Unreal for that project first.
+3. Drag any material folder or ZIP onto the MaterialGen window — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs. (Or click **Choose Material Folder…** / **Choose ZIP…**, or try a built-in demo preset.)
+4. Type a material name in the popup (a good one is already filled in) and click **Import Material**. MaterialGen imports it straight away.
+5. The first import builds a few master materials in the background and takes about a minute; later imports are much faster. Drop another pack whenever you're ready.
 
-You can also drag folders or ZIPs onto `MaterialGen.bat` to open the GUI with them already queued.
+You can also drag folders or ZIPs onto `MaterialGen.exe` (or `MaterialGen.bat` when running from source) to open the GUI, ask for the project and material name, then import right away.
 
 Using Godot or Unity? See [godot/TUTORIAL.md](godot/TUTORIAL.md) or [unity/TUTORIAL.md](unity/TUTORIAL.md).
 
@@ -26,7 +26,7 @@ YourProject/
     └── MaterialGen/
 ```
 
-You need UE 5.9 and Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
+You need UE 5.9 and Python 3 with the packages in `requirements.txt` (`pip install -r requirements.txt`).
 
 Double-click `Tools\MaterialGen\ImportMaterial.bat`. Pick the folder with your maps, or drag one or more folders / ambientCG, Poly Haven or FreePBR ZIPs onto the bat file. It extracts ZIPs temporarily, ignores preview thumbnails and `spec` maps, chooses/converts DirectX normals (`NormalDX`, `nor_dx`, `normal-dx`) for Unreal, converts FreePBR Unity-style `metallic.psd` smoothness from alpha, and packs missing AO as white. Press Enter to accept each derived name (for example `MetalPlates004_4K-PNG.zip` -> `M_MetalPlates004`, `marble_01_2k.zip` -> `M_Marble01`, `guts-ue.zip` -> `M_GutsUe`, `guts-unity.zip` -> `M_GutsUnity`), then it imports everything and builds the materials.
 

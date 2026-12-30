@@ -9,6 +9,7 @@ from pathlib import Path
 from material_sources import default_material_name
 
 TOOL_DIR = Path(__file__).resolve().parent
+APP_VERSION = "1.0"
 
 ENGINE_LABELS = {
     "unreal": "Unreal Engine 5",
@@ -179,7 +180,18 @@ def create_preset_item(preset: str, existing_names: set[str] | None = None) -> M
     )
 
 
-def build_generator_command(
+def engine_script_path(engine: str) -> Path:
+    """Return the Python generator script for *engine*."""
+    if engine == "unreal":
+        return TOOL_DIR / "generate_material.py"
+    if engine == "godot":
+        return TOOL_DIR / "godot" / "generate_material.py"
+    if engine == "unity":
+        return TOOL_DIR / "unity" / "generate_material.py"
+    raise ValueError("Pick an engine first.")
+
+
+def build_generator_arguments(
     engine: str,
     project_dir: str,
     name: str,
@@ -187,35 +199,30 @@ def build_generator_command(
     preset: str | None = None,
     force: bool = False,
 ) -> tuple[list[str], str]:
-    """Build one generator subprocess command for an external source or preset."""
+    """Build generator arguments (without the script path) and the working folder."""
     requested = Path(project_dir).expanduser().resolve()
     detected, project = resolve_project_folder(requested)
     if engine == "unreal":
-        script = TOOL_DIR / "generate_material.py"
         uproject = find_uproject(requested)
         if detected != "unreal" or uproject is None:
             raise ValueError(
                 "No .uproject file found in that folder or a parent folder. Pick your Unreal project folder."
             )
-        args = [str(script), "--type", "pbr", "--name", name, "--project", str(uproject)]
-        cwd = project
+        args = ["--type", "pbr", "--name", name, "--project", str(uproject)]
     elif engine == "godot":
-        script = TOOL_DIR / "godot" / "generate_material.py"
         if detected != "godot":
             raise ValueError("No project.godot found in that folder or a parent folder. Pick your Godot project folder.")
-        args = [str(script), "--type", "pbr", "--name", name, "--project", str(project)]
-        cwd = project
+        args = ["--type", "pbr", "--name", name, "--project", str(project)]
     elif engine == "unity":
-        script = TOOL_DIR / "unity" / "generate_material.py"
         if detected != "unity":
             raise ValueError(
                 "That folder does not look like a Unity project (Assets and ProjectSettings are required)."
             )
-        args = [str(script), "--type", "pbr", "--name", name, "--project", str(project)]
-        cwd = project
+        args = ["--type", "pbr", "--name", name, "--project", str(project)]
     else:
         raise ValueError("Pick an engine first.")
 
+    script = engine_script_path(engine)
     if not script.is_file():
         raise ValueError(f"Could not find {script}. Keep the whole MaterialGen folder together.")
 
@@ -227,7 +234,20 @@ def build_generator_command(
         args += ["--preset", preset]
     if force:
         args += ["--force"]
-    return [python_executable(), *args], str(cwd)
+    return args, str(project)
+
+
+def build_generator_command(
+    engine: str,
+    project_dir: str,
+    name: str,
+    source_path: str | Path | None = None,
+    preset: str | None = None,
+    force: bool = False,
+) -> tuple[list[str], str]:
+    """Build one standalone generator command (used by tests and tooling)."""
+    args, cwd = build_generator_arguments(engine, project_dir, name, source_path, preset, force)
+    return [python_executable(), str(engine_script_path(engine)), *args], cwd
 
 
 def build_command(
