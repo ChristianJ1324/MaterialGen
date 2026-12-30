@@ -144,6 +144,11 @@ def _find_unity(args, cfg) -> str | None:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    try:
+        common.resolve_material_name(args)
+    except common.ConfigError as ex:
+        print(f"ERROR: {ex}")
+        return 2
     common.fill_type_defaults(args)
 
     try:

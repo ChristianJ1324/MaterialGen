@@ -20,6 +20,8 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+from material_sources import default_material_name
+
 TOOL_DIR = Path(__file__).resolve().parent
 
 ENGINE_LABELS = {
@@ -54,13 +56,7 @@ def find_uproject(folder: Path) -> Path | None:
 
 
 def make_material_name(folder_text: str) -> str:
-    base = Path(folder_text).name
-    base = re.sub(r"(?i)[-_\s]*maps?$", "", base)
-    parts = [p for p in re.split(r"[^A-Za-z0-9]+", base) if p]
-    name = "".join(p[:1].upper() + p[1:] for p in parts) or "MyMaterial"
-    if not re.match(r"^(M_|MI_)", name):
-        name = "M_" + name
-    return name
+    return default_material_name(folder_text)
 
 
 def _python_exe() -> str:
@@ -168,9 +164,10 @@ class MaterialGenApp(tk.Tk):
 
         row = ttk.Frame(box)
         row.pack(fill="x", padx=8, pady=4)
-        ttk.Radiobutton(row, text="Use my maps folder:", variable=self.source_var, value="maps").pack(side="left")
+        ttk.Radiobutton(row, text="Use my maps folder / ZIP:", variable=self.source_var, value="maps").pack(side="left")
         ttk.Entry(row, textvariable=self.maps_var).pack(side="left", fill="x", expand=True, padx=6)
-        ttk.Button(row, text="Browse...", command=self._browse_maps).pack(side="left")
+        ttk.Button(row, text="Folder...", command=self._browse_maps).pack(side="left")
+        ttk.Button(row, text="ZIP...", command=self._browse_zip).pack(side="left", padx=(4, 0))
 
         row = ttk.Frame(box)
         row.pack(fill="x", padx=8, pady=4)
@@ -179,7 +176,7 @@ class MaterialGenApp(tk.Tk):
 
         ttk.Label(
             box,
-            text="Map folder can have BaseColor, Normal, ORM (or separate AO/Roughness/Metallic) and Height maps. Common file names are found automatically.",
+            text="Drop a folder or ambientCG ZIP onto this script, or browse above. Color, NormalDX/NormalGL, ORM (or separate AO/Roughness/Metallic) and Displacement maps are found automatically.",
             wraplength=640,
             foreground="#555555",
         ).pack(anchor="w", padx=8, pady=(2, 4))
@@ -216,13 +213,23 @@ class MaterialGenApp(tk.Tk):
         else:
             self.detect_var.set("Couldn't tell which engine that is. Pick it from the dropdown above.")
 
+    def _set_maps_source(self, source: str) -> None:
+        self.maps_var.set(source)
+        self.source_var.set("maps")
+        self.name_var.set(make_material_name(source))
+
     def _browse_maps(self) -> None:
         folder = filedialog.askdirectory(title="Pick the folder with your material maps")
-        if not folder:
-            return
-        self.maps_var.set(folder)
-        self.source_var.set("maps")
-        self.name_var.set(make_material_name(folder))
+        if folder:
+            self._set_maps_source(folder)
+
+    def _browse_zip(self) -> None:
+        archive = filedialog.askopenfilename(
+            title="Pick an ambientCG texture ZIP",
+            filetypes=[("ZIP archives", "*.zip"), ("All files", "*.*")],
+        )
+        if archive:
+            self._set_maps_source(archive)
 
     def _log(self, text: str) -> None:
         self.log_text.configure(state="normal")
@@ -255,8 +262,12 @@ class MaterialGenApp(tk.Tk):
         use_maps = self.source_var.get() == "maps"
         maps = self.maps_var.get().strip().strip('"') if use_maps else ""
         if use_maps:
-            if not maps or not Path(maps).is_dir():
-                messagebox.showerror("Pick a maps folder", "Pick the folder with your maps, or choose the preset option instead.")
+            maps_path = Path(maps) if maps else None
+            valid_source = maps_path is not None and (
+                maps_path.is_dir() or (maps_path.is_file() and maps_path.suffix.lower() == ".zip")
+            )
+            if not valid_source:
+                messagebox.showerror("Pick maps or a ZIP", "Pick the folder or ambientCG ZIP with your maps, or choose the preset option instead.")
                 return
 
         missing = [
@@ -327,6 +338,13 @@ class MaterialGenApp(tk.Tk):
 
 def main() -> int:
     app = MaterialGenApp()
+    # Dragging a folder/ZIP onto MaterialGen_GUI.py (or MaterialGen.bat) passes
+    # it as the first argument. The Folder/ZIP browse buttons support the same
+    # sources without adding an in-window drag-and-drop dependency.
+    if len(sys.argv) > 1:
+        dropped = Path(sys.argv[1].strip('"')).expanduser()
+        if dropped.is_dir() or (dropped.is_file() and dropped.suffix.lower() == ".zip"):
+            app._set_maps_source(str(dropped.resolve()))
     app.mainloop()
     return 0
 

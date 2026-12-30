@@ -14,24 +14,24 @@ You don't need a GitHub account or Git, just download the ZIP.
    ```powershell
    pip install numpy Pillow
    ```
-4. Double-click `MaterialGen.bat` (Windows) or run `python MaterialGen_GUI.py`. Pick your project folder, pick your maps folder (or a preset), type a name and hit **Create Material**. You can keep the MaterialGen folder anywhere, no need to copy it into your project for the GUI.
+4. Double-click `MaterialGen.bat` (Windows) or run `python MaterialGen_GUI.py`. Pick your project folder, pick your maps folder or ambientCG ZIP (or a preset), then hit **Create Material**. Names default from the source, such as `MetalPlates004_4K-PNG.zip` -> `M_MetalPlates004`. You can also drag a folder/ZIP onto `MaterialGen.bat`, and keep MaterialGen anywhere; it does not need to be copied into your project for the GUI.
 5. Want terminal commands or to change output folders and names? See the short guides below.
 
 On Windows you can open a terminal in a folder by clicking the address bar in File Explorer, typing `powershell` and pressing Enter.
 
 ## Got your own maps instead of Patina?
 
-Any folder of PBR maps works too. Just point `--textures_dir` at your folder. It finds common names like BaseColor/Albedo/Diffuse, Normal/NRM, ORM/ARM/RMA and Height/Disp. If you have separate AO, Roughness and Metallic maps instead of a packed ORM, it packs them into ORM for you.
+Any folder or ZIP of PBR maps works too. Just point `--textures_dir` at it; `--name` is optional for external maps. It finds common names like BaseColor/Albedo/Diffuse/Color, Normal/NRM/NormalDX/NormalGL, ORM/ARM/RMA and Height/Displacement. ambientCG thumbnails and scene files are ignored. If you have separate AO, Roughness and Metalness maps instead of a packed ORM, it packs them into ORM for you (white AO when no AO map exists). Unreal selects NormalDX; Godot and Unity select NormalGL, converting a lone opposite-format normal when needed.
 
 ```powershell
 python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_MyMaterial --textures_dir "D:\Textures\MyMaterial"
 ```
 
-Same thing for Unity, just change `godot` to `unity`. For Unreal you can drag your maps folder straight onto `ImportMaterial.bat`.
+Same thing for Unity, just change `godot` to `unity`. For Unreal you can drag one or more map folders or ambientCG ZIPs straight onto `ImportMaterial.bat`; press Enter to accept each derived material name.
 
 ## Unreal Engine 5.9
 
-The GUI above works out of the box. Want the Unreal one-click importer instead? Copy the whole folder into `YourProject/Tools/MaterialGen`, then double-click `ImportMaterial.bat`. Drop your maps folder on it or just double-click it and pick the folder. Type a name when it asks and you're done. It builds the material in your project for you.
+The GUI above works out of the box. Want the Unreal one-click importer instead? Copy the whole folder into `YourProject/Tools/MaterialGen`, then double-click `ImportMaterial.bat`. Drop map folders or ambientCG ZIPs on it (multiple at once works), or double-click it and pick a folder. Press Enter to accept each default name and it builds the materials in your project for you.
 
 Command line version and how to change paths/names: [TUTORIAL.md](TUTORIAL.md)
 

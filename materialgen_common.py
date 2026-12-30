@@ -18,7 +18,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
-from texture_forge import PRESETS, discover_texture_set, generate_pbr_textures
+from texture_forge import PRESETS, default_material_name, discover_texture_set, generate_pbr_textures
 
 ASSET_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 
@@ -148,7 +148,7 @@ def speed_type(text: str) -> list[float]:
 
 def add_common_arguments(p: argparse.ArgumentParser, engine_label: str, default_working_dir: str = "Saved/MaterialGen") -> None:
     p.add_argument("--type", required=True, choices=["pbr", "emissive", "glass", "galaxy"], help="material type")
-    p.add_argument("--name", required=True, help="material asset/file name (letters, numbers, underscores)")
+    p.add_argument("--name", default=None, help="material asset/file name (default for external maps: derived from the folder/ZIP name)")
     p.add_argument("--force", action="store_true", help="overwrite an existing material with the same name")
     p.add_argument("--destination", default=None, help="override the output folder from the config")
     p.add_argument("--asset_folder", default=None, help="subfolder for this material and its textures (default: name without configured prefixes)")
@@ -160,7 +160,7 @@ def add_common_arguments(p: argparse.ArgumentParser, engine_label: str, default_
     g = p.add_argument_group("PBR options (--type pbr)")
     src = g.add_mutually_exclusive_group()
     src.add_argument("--preset", choices=PRESETS, default=None, help="procedural seamless texture preset (default: concrete)")
-    src.add_argument("--textures_dir", default=None, help="folder with external PBR maps (BaseColor/Normal/ORM or individual AO/Roughness/Metallic/Height)")
+    src.add_argument("--textures_dir", default=None, help="folder or ZIP with external PBR maps (BaseColor/Color, NormalDX/NormalGL, ORM or individual AO/Roughness/Metallic/Height)")
     g.add_argument("--texture_res", type=int, default=512, help="procedural texture resolution (default: 512)")
     g.add_argument("--seed", type=int, default=0, help="procedural noise seed (default: 0)")
     g.add_argument("--tiling", type=vec2_type, default=None, help="UV tiling, e.g. 2,2")
@@ -173,9 +173,9 @@ def add_common_arguments(p: argparse.ArgumentParser, engine_label: str, default_
     g.add_argument("--tint", type=color_type, default=None, help="base color tint r,g,b (default: 1,1,1)")
     g.add_argument(
         "--normal_format",
-        choices=["opengl", "directx"],
-        default="directx",
-        help="green-channel convention of the source normal map; directx (default, matches the procedural generator) is flipped to OpenGL for Godot/Unity; choose opengl to use an OpenGL-style source as-is",
+        choices=["auto", "opengl", "directx"],
+        default="auto",
+        help="green-channel convention of a generic source normal map (default: auto detects NormalDX/NormalGL and otherwise preserves the legacy DirectX assumption); output is always converted to OpenGL",
     )
 
     g = p.add_argument_group("Emissive options (--type emissive)")
@@ -210,6 +210,16 @@ def add_common_arguments(p: argparse.ArgumentParser, engine_label: str, default_
     g.add_argument("--star_density", type=float, default=0.85, help="star density threshold 0..1 (default: 0.85)")
     g.add_argument("--twinkle_speed", type=float, default=2.0, help="star twinkle speed (default: 2.0)")
     g.add_argument("--pan_speed", type=speed_type, default=None, help="galaxy panning speed x,y (default: 0.02,0.01)")
+
+
+def resolve_material_name(args) -> None:
+    """Use a clean folder/ZIP-derived name when --name is omitted for PBR imports."""
+    if args.name and args.name.strip():
+        return
+    if args.type == "pbr" and args.textures_dir:
+        args.name = default_material_name(args.textures_dir)
+        return
+    raise ConfigError("--name is required unless --type pbr uses --textures_dir (then it is derived automatically)")
 
 
 def fill_type_defaults(args) -> None:
@@ -258,10 +268,19 @@ def prepare_pbr_sources(args, work_dir: Path, name: str) -> tuple[dict, list[str
     warnings: list[str] = []
     info: dict = {}
     if args.textures_dir:
-        found, warnings = discover_texture_set(args.textures_dir, work_dir, name)
+        found, warnings = discover_texture_set(
+            args.textures_dir,
+            work_dir,
+            name,
+            normal_format="opengl",
+            source_normal_format=args.normal_format,
+        )
+        # Discovery has already converted external normals to OpenGL.
+        args.normal_format = "opengl"
         info["source"] = "external"
         info["textures_dir"] = str(Path(args.textures_dir).resolve())
     else:
+        args.normal_format = "directx"
         found = generate_pbr_textures(
             args.preset, work_dir, name, resolution=args.texture_res, seed=args.seed
         )

@@ -37,7 +37,7 @@ from materialgen_config import (  # noqa: E402
     normalize_config,
     texture_asset_name,
 )
-from texture_forge import PRESETS, discover_texture_set, generate_pbr_textures  # noqa: E402
+from texture_forge import PRESETS, default_material_name, discover_texture_set, generate_pbr_textures  # noqa: E402
 
 DEFAULT_ENGINE = r"D:\Unreal\UE_5.9\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
 
@@ -131,7 +131,9 @@ def _build_pbr_job(args, work_dir: Path, cfg: dict) -> tuple[dict, list[str], di
     warnings: list[str] = []
     texture_info: dict = {}
     if args.textures_dir:
-        found, w = discover_texture_set(args.textures_dir, work_dir, args.name)
+        found, w = discover_texture_set(
+            args.textures_dir, work_dir, args.name, normal_format="directx"
+        )
         warnings.extend(w)
         texture_info["source"] = "external"
         texture_info["textures_dir"] = str(Path(args.textures_dir).resolve())
@@ -279,7 +281,7 @@ def build_parser() -> argparse.ArgumentParser:
         ),
     )
     p.add_argument("--type", required=True, choices=["pbr", "emissive", "glass", "galaxy"], help="master material type")
-    p.add_argument("--name", required=True, help="asset name for the MaterialInstanceConstant (e.g. ConcreteTactical)")
+    p.add_argument("--name", default=None, help="asset name for the MaterialInstanceConstant (default for external maps: derived from the folder/ZIP name)")
     p.add_argument("--force", action="store_true", help="overwrite an existing instance with the same name")
     p.add_argument("--destination", default=None, help="root content folder for generated materials (default: generated_path from materialgen_config.json, /Game/Sequence/Mats/Generated)")
     p.add_argument("--asset_folder", default=None, help="subfolder under destination for this material and its textures (default: material name without the instance/material prefix)")
@@ -293,7 +295,7 @@ def build_parser() -> argparse.ArgumentParser:
     g = p.add_argument_group("PBR options (--type pbr)")
     src = g.add_mutually_exclusive_group()
     src.add_argument("--preset", choices=PRESETS, default=None, help="procedural seamless texture preset (default: concrete)")
-    src.add_argument("--textures_dir", default=None, help="folder with external PBR maps (BaseColor/Normal/ORM or individual AO/Roughness/Metallic/Height)")
+    src.add_argument("--textures_dir", default=None, help="folder or ZIP with external PBR maps (BaseColor/Color, NormalDX/NormalGL, ORM or individual AO/Roughness/Metallic/Height)")
     g.add_argument("--texture_res", type=int, default=512, help="procedural texture resolution (default: 512)")
     g.add_argument("--seed", type=int, default=0, help="procedural noise seed (default: 0)")
     g.add_argument("--tiling", type=vec2_type, default=None, help="UV tiling, e.g. 2,2")
@@ -362,6 +364,12 @@ def _tail(path: Path, lines: int = 25) -> str:
 
 def main(argv=None) -> int:
     args = build_parser().parse_args(argv)
+    if not args.name:
+        if args.type == "pbr" and args.textures_dir:
+            args.name = default_material_name(args.textures_dir)
+        else:
+            print("ERROR: --name is required unless --type pbr uses --textures_dir (then it is derived automatically)")
+            return 2
 
     try:
         cfg = load_config(args.config)

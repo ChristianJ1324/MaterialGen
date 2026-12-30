@@ -32,8 +32,10 @@ You need:
 Open a terminal in your Unity project folder and run:
 
 ```powershell
-python Tools\MaterialGen\unity\generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick"
+python Tools\MaterialGen\unity\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
 ```
+
+Folders and ambientCG ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`); pass `--name M_Brick` to override it. Preview thumbnails are ignored, and NormalGL is selected automatically (a lone NormalDX map is converted).
 
 No maps yet? Try a preset:
 
@@ -87,7 +89,7 @@ You get `Assets/MyGame/Materials/Brick/M_Brick.mat` and the maps next to it.
 - Already exists? Add `--force`.
 - Want a specific subfolder? Add `--asset_folder MyFolder`.
 - `--unity "C:\...\Unity.exe"` picks a specific Unity install. If it can't find Unity, set `unity_executable` in the config.
-- Normal maps are flipped for Unity automatically. If yours already looks right, add `--normal_format opengl`.
+- Normal maps: `NormalGL` is selected for Unity and `NormalDX` is converted automatically. Generic maps retain the legacy DirectX-by-default behavior; use `--normal_format opengl` to describe an untagged OpenGL map.
 - Maps: ORM gets split into MetallicSmoothness and AO for Unity. `pbr` and `glass` use URP Lit or Standard. `emissive` and `galaxy` use small custom shaders.
 
 ## 5. Different config file (optional)

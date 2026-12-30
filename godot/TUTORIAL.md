@@ -27,8 +27,10 @@ You need Python 3 with `numpy` and `Pillow` (`pip install numpy Pillow`) and God
 Open a terminal in your Godot project folder and run:
 
 ```powershell
-python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_Brick --textures_dir "D:\Textures\Brick"
+python Tools\MaterialGen\godot\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
 ```
+
+Folders and ambientCG ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`); pass `--name M_Brick` to override it. Preview thumbnails are ignored, and NormalGL is selected automatically (a lone NormalDX map is converted).
 
 No maps yet? Try a built-in preset:
 
@@ -82,7 +84,7 @@ You get `res://MyGame/Materials/Brick/M_Brick.tres` and maps like `TEX_M_Brick_A
 - Already exists? Add `--force`.
 - Want a specific subfolder? Add `--asset_folder MyFolder`.
 - `--godot "C:\path\to\Godot.exe"` tells it which Godot to use. `--no_import` skips the auto import.
-- Normal maps: the tool flips them for Godot automatically. If your own normal map already looks right in Godot, add `--normal_format opengl`.
+- Normal maps: `NormalGL` is selected for Godot and `NormalDX` is converted automatically. Generic maps retain the legacy DirectX-by-default behavior; use `--normal_format opengl` to describe an untagged OpenGL map.
 - Materials made: `pbr` gives an ORMMaterial3D, `glass` a StandardMaterial3D, `emissive` and `galaxy` a ShaderMaterial.
 
 ## 5. Different config file (optional)

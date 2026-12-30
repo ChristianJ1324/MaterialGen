@@ -20,8 +20,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from material_sources import IMAGE_EXTS, default_material_name, prepare_texture_source
+
 PRESETS = ("concrete", "brick", "metal", "wood", "asphalt", "plaster")
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tga", ".tif", ".tiff", ".bmp"}
 
 
 # ----------------------------------------------------------------------------
@@ -310,28 +311,30 @@ def generate_pbr_textures(
 # ----------------------------------------------------------------------------
 _TOKENS = {
     "orm": ("orm", "arm", "rma", "mra", "occlusionroughnessmetallic", "occlusion_roughness_metallic"),
-    "height": ("height", "heightmap", "disp", "displacement", "hgt", "parallax"),
-    "normal": ("normal", "normalmap", "nrm", "nor", "norm", "n"),
+    "height": ("height", "heightmap", "disp", "displacement", "hgt", "h", "parallax"),
+    "normal": ("normaldx", "normalgl", "normal", "normalmap", "nrm", "nor", "norm", "n"),
     "basecolor": ("basecolor", "base_color", "basecolour", "albedo", "diffuse", "diff", "color", "colour", "col", "bc", "d"),
     "ao": ("ao", "ambientocclusion", "ambient_occlusion", "occlusion", "occ"),
     "roughness": ("roughness", "rough", "rgh", "r"),
     "metallic": ("metallic", "metalness", "metal", "mtl", "m"),
 }
+_BASECOLOR_SUFFIX_RE = re.compile(
+    r"(?i)(?:[_\-\s.](?:basecolor|base_color|basecolour|base_colour|albedo|diffuse|diff|color|colour|col|bc|d))$"
+)
 
 
 def _stem_tokens(stem: str) -> list[str]:
-    s = stem.lower()
-    # split on separators and camelCase boundaries
+    # Split on separators and camelCase boundaries.
     s = re.sub(r"(?<=[a-z])(?=[A-Z])", "_", stem).lower()
-    parts = [p for p in re.split(r"[^a-z0-9]+", s) if p]
-    return parts
+    return [p for p in re.split(r"[^a-z0-9]+", s) if p]
 
 
 def _classify(stem: str):
     """Return a texture kind for a filename stem, or None."""
     parts = _stem_tokens(stem)
     joined = "_".join(parts)
-    # check multiword / explicit kinds first
+    # Check multiword / explicit kinds first. Matching is case-insensitive and
+    # includes ambientCG's Color, Metalness, NormalDX and NormalGL suffixes.
     for kind in ("orm", "height", "normal", "basecolor", "ao", "roughness", "metallic"):
         for tok in _TOKENS[kind]:
             if "_" in tok:
@@ -339,13 +342,10 @@ def _classify(stem: str):
                     return kind
             elif tok in parts:
                 return kind
-    # 'n' / 'r' / 'm' / 'd' single letters only at end with separator are ambiguous;
-    # treat trailing "_n", "_r", "_m", "_d" as hints, excluding 'r'/'g'/'b' colour names.
     last = parts[-1] if parts else ""
     if last == "n":
         return "normal"
     if last == "r" and "rough" not in joined:
-        # '_r' more likely roughness than colour red in PBR sets
         if any(x in parts for x in ("roughness", "rough")):
             return "roughness"
     return None
@@ -358,64 +358,127 @@ def _find_files(folder: Path) -> list[Path]:
 
 
 def _load_gray(path: Path, size: tuple[int, int]) -> np.ndarray:
-    img = Image.open(path).convert("L")
-    if img.size != size:
-        img = img.resize(size, Image.Resampling.LANCZOS)
-    return np.asarray(img, dtype=np.float32) / 255.0
+    with Image.open(path) as src:
+        img = src.convert("L")
+        if img.size != size:
+            img = img.resize(size, Image.Resampling.LANCZOS)
+        return np.asarray(img, dtype=np.float32) / 255.0
+
+
+def normal_map_format(path: str | os.PathLike) -> str | None:
+    """Return DirectX/OpenGL when the filename explicitly states a convention."""
+    parts = _stem_tokens(Path(path).stem)
+    if not parts:
+        return None
+    suffix = "".join(parts[-2:]) if len(parts) >= 2 else parts[-1]
+    if parts[-1] == "normaldx" or suffix == "normaldx":
+        return "directx"
+    if parts[-1] == "normalgl" or suffix == "normalgl":
+        return "opengl"
+    return None
+
+
+def _asset_key(stem: str) -> str:
+    stem = re.sub(r"(?i)[-_\s]*maps?$", "", stem)
+    stem = re.sub(r"(?i)[-_\s]+\d+k(?:[-_\s]+(?:png|jpe?g|tga|tiff?|bmp))?$", "", stem)
+    return re.sub(r"[^a-z0-9]", "", stem.lower())
+
+
+def _preview_paths(files: list[Path], folder: Path, basecolor_files: list[Path]) -> set[Path]:
+    """Identify bare ambientCG thumbnails, including <AssetID>.png previews."""
+    keys = {_asset_key(folder.name)}
+    for base in basecolor_files:
+        prefix = _BASECOLOR_SUFFIX_RE.sub("", base.stem)
+        if prefix != base.stem:
+            keys.add(_asset_key(prefix))
+    return {
+        f for f in files
+        if f not in basecolor_files and _asset_key(f.stem) in keys
+    }
+
+
+def _select_normal(candidates: list[Path], target_format: str) -> Path | None:
+    if not candidates:
+        return None
+    def rank(path: Path) -> tuple[int, str]:
+        convention = normal_map_format(path)
+        # Explicit target convention wins; generic Normal/NRM is next; the
+        # opposite explicit convention is converted only when nothing better exists.
+        priority = 0 if convention == target_format else 2 if convention else 1
+        return priority, path.name.lower()
+    return sorted(candidates, key=rank)[0]
+
+
+def _write_normal_convention(src: Path, dst: Path, source_format: str, target_format: str) -> Path:
+    if source_format == target_format:
+        return src
+    with Image.open(src) as im:
+        arr = np.asarray(im.convert("RGB"), dtype=np.uint8).copy()
+    arr[..., 1] = 255 - arr[..., 1]
+    Image.fromarray(arr, "RGB").save(dst)
+    return dst
 
 
 def discover_texture_set(
     textures_dir: str | os.PathLike,
     work_dir: str | os.PathLike,
     name: str,
+    normal_format: str = "directx",
+    source_normal_format: str = "auto",
 ) -> tuple[dict, list[str]]:
-    """Locate PBR maps in an arbitrary folder and pack channels when needed.
+    """Locate PBR maps in a folder or ambientCG ZIP and pack channels when needed.
 
     Returns ({'basecolor': path, 'normal': path?, 'orm': path?, 'height': path?}, warnings).
-    Filename matching understands common BaseColor/Albedo, Normal, ORM/ARM,
-    Height/Displacement, and individual AO/Roughness/Metallic names.
+    The selected normal is guaranteed to use ``normal_format``; an explicitly
+    tagged opposite convention is green-channel flipped into the work folder.
+    Missing AO is packed as white (255), and bare preview thumbnails are ignored.
     """
-    folder = Path(textures_dir)
-    if not folder.is_dir():
-        raise FileNotFoundError(f"--textures_dir not found: {folder}")
+    if normal_format not in ("directx", "opengl"):
+        raise ValueError("normal_format must be 'directx' or 'opengl'")
+    if source_normal_format not in ("auto", "directx", "opengl"):
+        raise ValueError("source_normal_format must be 'auto', 'directx' or 'opengl'")
+
+    out = Path(work_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    folder = prepare_texture_source(textures_dir, out / "_source")
     files = _find_files(folder)
     if not files:
         raise FileNotFoundError(f"No supported image files in {folder}")
 
-    found: dict[str, Path] = {}
-    warnings: list[str] = []
+    candidates: dict[str, list[Path]] = {}
     for f in files:
         kind = _classify(f.stem)
-        if kind and kind not in found:
-            found[kind] = f
+        if kind:
+            candidates.setdefault(kind, []).append(f)
+    previews = _preview_paths(files, folder, candidates.get("basecolor", []))
+    if previews:
+        for kind in list(candidates):
+            candidates[kind] = [f for f in candidates[kind] if f not in previews]
+            if not candidates[kind]:
+                del candidates[kind]
 
-    # Fallback: single-letter suffix conventions common in texture packs
-    for f in files:
-        if f in found.values():
-            continue
-        stem = f.stem.lower()
-        suffix = re.split(r"[_\-\s.]", stem)[-1]
-        if suffix in ("basecolor", "albedo", "diffuse", "bc"):
-            found.setdefault("basecolor", f)
-        elif suffix in ("normal", "nrm", "nor"):
-            found.setdefault("normal", f)
-        elif suffix in ("orm", "arm", "rma"):
-            found.setdefault("orm", f)
-        elif suffix in ("height", "disp", "h"):
-            found.setdefault("height", f)
-
+    found = {kind: sorted(paths, key=lambda p: p.name.lower())[0] for kind, paths in candidates.items()}
+    warnings: list[str] = []
     if "basecolor" not in found:
         listing = ", ".join(f.name for f in files[:12])
         raise ValueError(
-            f"Could not find a BaseColor/Albedo map in {folder}. "
-            f"Expected names like *_BaseColor.png / *albedo* / *diffuse*. Files: {listing}"
+            f"Could not find a BaseColor/Albedo/Color map in {folder}. "
+            f"Expected a suffix-tagged map such as *_BaseColor.png or *_Color.png. Files: {listing}"
         )
 
-    out = Path(work_dir)
-    out.mkdir(parents=True, exist_ok=True)
     result = {"basecolor": str(found["basecolor"])}
-    if "normal" in found:
-        result["normal"] = str(found["normal"])
+    normal = _select_normal(candidates.get("normal", []), normal_format)
+    if normal:
+        detected = normal_map_format(normal)
+        source_format = detected or (source_normal_format if source_normal_format != "auto" else "directx")
+        # An explicit CLI override describes a generic map; filename-tagged
+        # NormalDX/NormalGL maps remain unambiguous and take precedence.
+        if source_normal_format != "auto" and detected is None:
+            source_format = source_normal_format
+        converted = _write_normal_convention(normal, out / f"{name}_Normal.png", source_format, normal_format)
+        result["normal"] = str(converted)
+        if converted != normal:
+            warnings.append(f"Converted {normal.name} from {source_format} to {normal_format} normal convention.")
     else:
         warnings.append("No normal map found; master default normal will be used.")
     if "height" in found:
@@ -426,8 +489,13 @@ def discover_texture_set(
     if "orm" in found:
         result["orm"] = str(found["orm"])
     elif any(k in found for k in ("ao", "roughness", "metallic")):
-        base_size = Image.open(found["basecolor"]).size
-        ao = _load_gray(found["ao"], base_size) if "ao" in found else np.ones((base_size[1], base_size[0]), np.float32)
+        with Image.open(found["basecolor"]) as base_image:
+            base_size = base_image.size
+        if "ao" in found:
+            ao = _load_gray(found["ao"], base_size)
+        else:
+            ao = np.ones((base_size[1], base_size[0]), np.float32)
+            warnings.append("No AO map found; white (255) packed into the ORM AO channel.")
         if "roughness" in found:
             rough = _load_gray(found["roughness"], base_size)
         else:
