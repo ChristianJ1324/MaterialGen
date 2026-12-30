@@ -30,7 +30,7 @@ TOOL_DIR = Path(__file__).resolve().parent
 if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
 
-from materialgen_config import (  # noqa: E402
+from universal_material_importer_config import (  # noqa: E402
     ConfigError,
     load_config,
     normalize_config,
@@ -81,7 +81,7 @@ def find_uproject(explicit: str | None) -> Path:
         if not p.is_file():
             raise SystemExit(f"ERROR: .uproject not found: {p}")
         return p
-    # Tool normally lives in <Project>/Tools/MaterialGen; also walk upward in
+    # Tool normally lives in <Project>/Tools/Universal-Material-Importer; also walk upward in
     # case the folder was copied to a different depth inside the project.
     for folder in (TOOL_DIR, *TOOL_DIR.parents):
         candidates = sorted(folder.glob("*.uproject"))
@@ -164,7 +164,7 @@ def find_engine(explicit: str | None, cfg: dict | None = None) -> Path:
         if not p.is_file():
             raise SystemExit(
                 f"ERROR: UnrealEditor-Cmd.exe not found at {p}. "
-                "Pass --engine <path>, set UE_EDITOR_CMD, or set engine_path in materialgen_config.json."
+                "Pass --engine <path>, set UE_EDITOR_CMD, or set engine_path in universal_material_importer_config.json."
             )
         return p
     for p in _unreal_editor_candidates():
@@ -173,7 +173,7 @@ def find_engine(explicit: str | None, cfg: dict | None = None) -> Path:
     raise SystemExit(
         "ERROR: Could not find UnrealEditor-Cmd.exe automatically. "
         "Install Unreal Engine 5.9, pass --engine <path>, set UE_EDITOR_CMD, "
-        "or set engine_path in materialgen_config.json."
+        "or set engine_path in universal_material_importer_config.json."
     )
 
 
@@ -357,9 +357,9 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--type", required=True, choices=["pbr", "emissive", "glass", "galaxy"], help="master material type")
     p.add_argument("--name", default=None, help="asset name for the MaterialInstanceConstant (default for external maps: derived from the folder/ZIP name)")
     p.add_argument("--force", action="store_true", help="overwrite an existing instance with the same name")
-    p.add_argument("--destination", default=None, help="root content folder for generated materials (default: generated_path from materialgen_config.json, /Game/Sequence/Mats/Generated)")
+    p.add_argument("--destination", default=None, help="root content folder for generated materials (default: generated_path from universal_material_importer_config.json, /Game/Sequence/Mats/Generated)")
     p.add_argument("--asset_folder", default=None, help="subfolder under destination for this material and its textures (default: material name without the instance/material prefix)")
-    p.add_argument("--config", default=None, help="path to a MaterialGen JSON config (default: materialgen_config.json beside the tool, or $MATERIALGEN_CONFIG)")
+    p.add_argument("--config", default=None, help="path to a Universal Material Importer JSON config (default: universal_material_importer_config.json beside the tool, or $UNIVERSAL_MATERIAL_IMPORTER_CONFIG)")
     p.add_argument("--project", default=None, help="path to .uproject (default: auto-detect by walking up from the tool folder)")
     p.add_argument("--engine", default=None, help="path to UnrealEditor-Cmd.exe (default: --engine, $UE_EDITOR_CMD, engine_path in config, or UE 5.9 install)")
     p.add_argument("--timeout", type=int, default=900, help="UnrealEditor-Cmd timeout in seconds (default: 900)")
@@ -510,8 +510,8 @@ def main(argv=None) -> int:
     job_path.write_text(json.dumps(job, indent=2), encoding="utf-8")
 
     env = os.environ.copy()
-    env["MATERIALGEN_JOB"] = str(job_path)
-    env["MATERIALGEN_RESULT"] = str(result_path)
+    env["UNIVERSAL_MATERIAL_IMPORTER_JOB"] = str(job_path)
+    env["UNIVERSAL_MATERIAL_IMPORTER_RESULT"] = str(result_path)
 
     cmd = [
         str(engine),

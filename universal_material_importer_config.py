@@ -1,11 +1,11 @@
-"""Shared configuration loader for MaterialGen.
+"""Shared configuration loader for Universal Material Importer.
 
 Pure standard library so it works both in system Python (generate_material.py)
-and inside Unreal's Python (ue_materialgen.py / build_master_materials.py).
+and inside Unreal's Python (ue_universal_material_importer.py / build_master_materials.py).
 
-Settings live in ``materialgen_config.json`` next to this file. You can also
+Settings live in ``universal_material_importer_config.json`` next to this file. You can also
 point at a different JSON file with ``--config <file>`` (CLI), ``-Config <file>``
-(ImportMaterial.ps1), or the ``MATERIALGEN_CONFIG`` environment variable.
+(ImportMaterial.ps1), or the ``UNIVERSAL_MATERIAL_IMPORTER_CONFIG`` environment variable.
 """
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from copy import deepcopy
 from pathlib import Path
 
 TOOL_DIR = Path(__file__).resolve().parent
-CONFIG_FILENAME = "materialgen_config.json"
+CONFIG_FILENAME = "universal_material_importer_config.json"
 
 DEFAULTS = {
     # Unreal content paths (must start with /Game)
@@ -48,7 +48,7 @@ DEFAULTS = {
         "height": "Height",
     },
     # Working files (PNGs, job JSON, logs) relative to the .uproject folder
-    "working_folder": "Saved/MaterialGen",
+    "working_folder": "Saved/UniversalMaterialImporter",
     # Optional default UnrealEditor-Cmd.exe path ("" = auto: --engine / UE_EDITOR_CMD / built-in)
     "engine_path": "",
 }
@@ -59,7 +59,7 @@ _TEX_KINDS = ("basecolor", "normal", "orm", "height")
 
 
 class ConfigError(ValueError):
-    """Raised when materialgen_config.json contains an invalid value."""
+    """Raised when universal_material_importer_config.json contains an invalid value."""
 
 
 def merge_config(override: dict | None) -> dict:
@@ -132,7 +132,7 @@ def validate_config(cfg: dict) -> dict:
 
     work = cfg.get("working_folder")
     if not isinstance(work, str) or not work.strip():
-        raise ConfigError("'working_folder' must be a non-empty relative path like Saved/MaterialGen")
+        raise ConfigError("'working_folder' must be a non-empty relative path like Saved/UniversalMaterialImporter")
     work_norm = work.strip().replace("\\", "/").strip("/")
     parts = work_norm.split("/")
     if not work_norm or ".." in parts or ":" in work_norm:
@@ -157,14 +157,14 @@ def resolve_config_path(explicit: str | os.PathLike | None = None) -> Path:
     """Find which config file to use (may not exist; callers fall back to defaults)."""
     if explicit:
         return Path(explicit).expanduser().resolve()
-    env = os.environ.get("MATERIALGEN_CONFIG")
+    env = os.environ.get("UNIVERSAL_MATERIAL_IMPORTER_CONFIG")
     if env:
         return Path(env).expanduser().resolve()
     return TOOL_DIR / CONFIG_FILENAME
 
 
 def load_config(path: str | os.PathLike | None = None) -> dict:
-    """Load config from *path* / env var / materialgen_config.json, merged with defaults."""
+    """Load config from *path* / env var / universal_material_importer_config.json, merged with defaults."""
     cfg_path = resolve_config_path(path)
     data = {}
     if cfg_path.is_file():

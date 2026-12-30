@@ -4,10 +4,10 @@ One-click PBR material importer for Unreal (legacy Unreal-only entry point).
 
 Double-click ImportMaterial.bat, or drag one or more folders or ambientCG,
 Poly Haven and FreePBR ZIPs onto it. ZIPs are extracted to a temporary folder,
-map names are discovered, and the normal MaterialGen pipeline packs ORM,
+map names are discovered, and the normal Universal Material Importer pipeline packs ORM,
 imports textures, and creates <generated_path>/<Folder>/<Name>. DirectX
 normals are selected for Unreal. For the graphical multi-engine importer use
-MaterialGen.bat instead.
+UniversalMaterialImporter.bat instead.
 
 Optional arguments for command-line use:
   -Folder "D:\path\to\maps", "D:\path\to\Pack.zip"  -Force
@@ -45,15 +45,15 @@ if ([string]::IsNullOrWhiteSpace($projectRoot)) {
     $projectRoot = (Resolve-Path (Join-Path $toolDir "..\..")).Path
 }
 
-# Load materialgen_config.json (or -Config / $env:MATERIALGEN_CONFIG), falling back to defaults.
+# Load universal_material_importer_config.json (or -Config / $env:UNIVERSAL_MATERIAL_IMPORTER_CONFIG), falling back to defaults.
 $cfgPath = $Config
-if ([string]::IsNullOrWhiteSpace($cfgPath)) { $cfgPath = $env:MATERIALGEN_CONFIG }
-if ([string]::IsNullOrWhiteSpace($cfgPath)) { $cfgPath = Join-Path $toolDir "materialgen_config.json" }
+if ([string]::IsNullOrWhiteSpace($cfgPath)) { $cfgPath = $env:UNIVERSAL_MATERIAL_IMPORTER_CONFIG }
+if ([string]::IsNullOrWhiteSpace($cfgPath)) { $cfgPath = Join-Path $toolDir "universal_material_importer_config.json" }
 $cfg = @{
     generated_path   = "/Game/Sequence/Mats/Generated"
     material_prefix  = "M_"
     instance_prefix  = "MI_"
-    working_folder   = "Saved/MaterialGen"
+    working_folder   = "Saved/UniversalMaterialImporter"
 }
 if (Test-Path -LiteralPath $cfgPath -PathType Leaf) {
     try {
@@ -180,7 +180,7 @@ function Import-OneMaterial {
         $isArchive = (Test-Path -LiteralPath $sourcePath -PathType Leaf) -and ([System.IO.Path]::GetExtension($sourcePath) -ieq '.zip')
         if ($isArchive) {
             $tempBase = [System.IO.Path]::GetTempPath()
-            $tempRoot = Join-Path $tempBase ("MaterialGen_" + [System.Guid]::NewGuid().ToString('N'))
+            $tempRoot = Join-Path $tempBase ("UniversalMaterialImporter_" + [System.Guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
             Write-Host "Extracting  : $sourcePath"
             Expand-Archive -LiteralPath $sourcePath -DestinationPath $tempRoot -Force
@@ -259,7 +259,7 @@ function Import-OneMaterial {
         if ($overwriteExisting) { $argsList += "--force" }
         if (-not [string]::IsNullOrWhiteSpace($Config)) { $argsList += @("--config", $Config) }
 
-        Write-Host "Running MaterialGen (import textures, pack ORM, create material instance)..." -ForegroundColor Cyan
+        Write-Host "Running Universal Material Importer (import textures, pack ORM, create material instance)..." -ForegroundColor Cyan
         Push-Location $projectRoot
         try {
             & $python @argsList | Out-Host
@@ -282,7 +282,7 @@ function Import-OneMaterial {
 
 Write-Host ""
 Write-Host "============================================================" -ForegroundColor DarkYellow
-Write-Host "  MaterialGen one-click PBR material importer" -ForegroundColor Yellow
+Write-Host "  Universal Material Importer one-click PBR material importer" -ForegroundColor Yellow
 Write-Host "============================================================" -ForegroundColor DarkYellow
 Write-Host ""
 

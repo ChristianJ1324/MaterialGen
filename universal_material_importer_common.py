@@ -1,4 +1,4 @@
-"""Shared helpers for the Godot and Unity MaterialGen workflows.
+"""Shared helpers for the Godot and Unity Universal Material Importer workflows.
 
 Pure Python (stdlib + NumPy + Pillow). The Unreal workflow does not import
 this module; each engine folder imports it from the repository root so the
@@ -146,7 +146,7 @@ def speed_type(text: str) -> list[float]:
     return parse_vec(text, 2, 0.0, "speed")
 
 
-def add_common_arguments(p: argparse.ArgumentParser, engine_label: str, default_working_dir: str = "Saved/MaterialGen") -> None:
+def add_common_arguments(p: argparse.ArgumentParser, engine_label: str, default_working_dir: str = "Saved/UniversalMaterialImporter") -> None:
     p.add_argument("--type", required=True, choices=["pbr", "emissive", "glass", "galaxy"], help="material type")
     p.add_argument("--name", default=None, help="material asset/file name (default for external maps: derived from the folder/ZIP name)")
     p.add_argument("--force", action="store_true", help="overwrite an existing material with the same name")

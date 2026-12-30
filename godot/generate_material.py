@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MaterialGen - Godot 4 material generator.
+"""Universal Material Importer - Godot 4 material generator.
 
 Generates seamless procedural PBR textures (or imports an external PBR folder)
 and writes a ready-to-use Godot ``.tres`` material next to its PNG maps:
@@ -10,8 +10,8 @@ and writes a ready-to-use Godot ``.tres`` material next to its PNG maps:
 Supported material types: pbr (ORMMaterial3D), glass (StandardMaterial3D),
 emissive and galaxy (ShaderMaterial with an embedded Godot shader).
 
-Paths, prefixes and texture suffixes come from ``godot/materialgen_config.json``
-(or --config / $MATERIALGEN_GODOT_CONFIG). See godot/TUTORIAL.md.
+Paths, prefixes and texture suffixes come from ``godot/universal_material_importer_config.json``
+(or --config / $UNIVERSAL_MATERIAL_IMPORTER_GODOT_CONFIG). See godot/TUTORIAL.md.
 """
 from __future__ import annotations
 
@@ -30,8 +30,8 @@ for p in (str(REPO_ROOT), str(TOOL_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import materialgen_common as common  # noqa: E402
-import godot_materialgen as gm  # noqa: E402
+import universal_material_importer_common as common  # noqa: E402
+import godot_universal_material_importer as gm  # noqa: E402
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -106,8 +106,8 @@ def main(argv=None) -> int:
             gm.CONFIG_DEFAULTS,
             gm.validate_config,
             TOOL_DIR,
-            "materialgen_config.json",
-            "MATERIALGEN_GODOT_CONFIG",
+            "universal_material_importer_config.json",
+            "UNIVERSAL_MATERIAL_IMPORTER_GODOT_CONFIG",
             args.config,
         )
     except common.ConfigError as ex:

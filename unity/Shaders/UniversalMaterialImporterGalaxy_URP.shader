@@ -1,4 +1,4 @@
-Shader "MaterialGen/Galaxy (Built-in)"
+Shader "UniversalMaterialImporter/Galaxy (URP)"
 {
     Properties
     {
@@ -15,49 +15,52 @@ Shader "MaterialGen/Galaxy (Built-in)"
     }
     SubShader
     {
-        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" }
+        Tags { "RenderType" = "Opaque" "Queue" = "Geometry" "RenderPipeline" = "UniversalPipeline" }
         Cull Off
         Pass
         {
-            CGPROGRAM
+            Name "Unlit"
+            Tags { "LightMode" = "UniversalForward" }
+            HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma target 3.0
-            #include "UnityCG.cginc"
+            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
 
-            fixed4 _ColorA;
-            fixed4 _ColorB;
-            float _Intensity;
-            float _StarIntensity;
-            float _ParallaxDepth;
-            float _NebulaScale;
-            float _StarScale;
-            float _StarDensity;
-            float _TwinkleSpeed;
-            float4 _PanSpeed;
+            CBUFFER_START(UnityPerMaterial)
+                float4 _ColorA;
+                float4 _ColorB;
+                float _Intensity;
+                float _StarIntensity;
+                float _ParallaxDepth;
+                float _NebulaScale;
+                float _StarScale;
+                float _StarDensity;
+                float _TwinkleSpeed;
+                float4 _PanSpeed;
+            CBUFFER_END
 
-            struct appdata
+            struct Attributes
             {
-                float4 vertex : POSITION;
-                float3 normal : NORMAL;
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
                 float2 uv : TEXCOORD0;
             };
 
-            struct v2f
+            struct Varyings
             {
-                float4 pos : SV_POSITION;
+                float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
                 float3 viewDirWS : TEXCOORD1;
             };
 
-            v2f vert(appdata v)
+            Varyings vert(Attributes IN)
             {
-                v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
-                o.uv = v.uv;
-                float3 worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
-                o.viewDirWS = _WorldSpaceCameraPos - worldPos;
-                return o;
+                Varyings OUT;
+                VertexPositionInputs pos = GetVertexPositionInputs(IN.positionOS.xyz);
+                OUT.positionCS = pos.positionCS;
+                OUT.uv = IN.uv;
+                OUT.viewDirWS = GetWorldSpaceViewDir(pos.positionWS);
+                return OUT;
             }
 
             float hash21(float2 p)
@@ -103,10 +106,10 @@ Shader "MaterialGen/Galaxy (Built-in)"
                 return star * tw;
             }
 
-            fixed4 frag(v2f i) : SV_Target
+            half4 frag(Varyings IN) : SV_Target
             {
-                float2 uv = i.uv + _PanSpeed.xy * _Time.y;
-                float2 viewShift = normalize(i.viewDirWS).xy * _ParallaxDepth * 0.25;
+                float2 uv = IN.uv + _PanSpeed.xy * _Time.y;
+                float2 viewShift = normalize(IN.viewDirWS).xy * _ParallaxDepth * 0.25;
                 float n1 = fbm((uv + viewShift) * _NebulaScale);
                 float n2 = fbm((uv * 2.3 + 4.7 - viewShift * 0.6) * _NebulaScale);
                 float mask = pow(saturate(n1 * n2 * 1.6), 1.4);
@@ -114,9 +117,9 @@ Shader "MaterialGen/Galaxy (Built-in)"
                 float3 neb = lerp(_ColorA.rgb, _ColorB.rgb, mixv) * mask * _Intensity;
                 float3 st = starField(uv + viewShift * 0.5, _StarScale, _StarDensity) * float3(0.85, 0.92, 1.0);
                 st += starField(uv * 1.83 + float2(17.0, 9.0), _StarScale, _StarDensity * 0.97) * float3(1.0, 0.9, 0.8) * 0.6;
-                return fixed4(neb + st * _StarIntensity, 1.0);
+                return half4(neb + st * _StarIntensity, 1.0);
             }
-            ENDCG
+            ENDHLSL
         }
     }
     Fallback Off

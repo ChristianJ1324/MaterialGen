@@ -1,6 +1,6 @@
-"""Run MaterialGen engine generators inside the GUI process.
+"""Run Universal Material Importer engine generators inside the GUI process.
 
-Running in-process keeps the packaged ``MaterialGen.exe`` fully self-contained:
+Running in-process keeps the packaged ``UniversalMaterialImporter.exe`` fully self-contained:
 there is no system Python, no script subprocess, and no console window. In a
 PyInstaller one-file build the engine scripts, configs, Unity C# helper and
 shaders live next to the bundled modules under ``sys._MEIPASS``.
@@ -43,15 +43,15 @@ def _load_engine_module(engine: str):
             return cached
         script = engine_script_path(engine)
         if not script.is_file():
-            raise FileNotFoundError(f"Bundled MaterialGen generator is missing: {script}")
+            raise FileNotFoundError(f"Bundled Universal Material Importer generator is missing: {script}")
         root = resource_root()
         for entry in (str(script.parent), str(root)):
             if entry not in sys.path:
                 sys.path.insert(0, entry)
-        module_name = f"_materialgen_{engine}_generator"
+        module_name = f"_universal_material_importer_{engine}_generator"
         spec = importlib.util.spec_from_file_location(module_name, script)
         if spec is None or spec.loader is None:
-            raise ImportError(f"Could not load MaterialGen generator: {script}")
+            raise ImportError(f"Could not load Universal Material Importer generator: {script}")
         module = importlib.util.module_from_spec(spec)
         sys.modules[module_name] = module
         try:

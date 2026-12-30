@@ -15,13 +15,13 @@ VSVersionInfo(
         StringTable(
           '040904B0',
           [
-            StringStruct('CompanyName', 'MaterialGen'),
-            StringStruct('FileDescription', 'MaterialGen - One-click PBR material importer'),
+            StringStruct('CompanyName', 'Universal Material Importer'),
+            StringStruct('FileDescription', 'Universal Material Importer - One-click PBR material importer'),
             StringStruct('FileVersion', '1.0.0.0'),
-            StringStruct('InternalName', 'MaterialGen'),
+            StringStruct('InternalName', 'UniversalMaterialImporter'),
             StringStruct('LegalCopyright', 'MIT License'),
-            StringStruct('OriginalFilename', 'MaterialGen.exe'),
-            StringStruct('ProductName', 'MaterialGen'),
+            StringStruct('OriginalFilename', 'UniversalMaterialImporter.exe'),
+            StringStruct('ProductName', 'Universal Material Importer'),
             StringStruct('ProductVersion', '1.0.0.0')
           ]
         )

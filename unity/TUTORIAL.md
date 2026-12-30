@@ -1,22 +1,22 @@
-# MaterialGen for Unity
+# Universal Material Importer for Unity
 
 One-click material importer. Use the GUI for the easiest setup, or run the Unity command-line generator below.
 
 ## Use the GUI (recommended)
 
 1. Close Unity for the project you are importing into.
-2. Download **`MaterialGen.exe`** from the [v1.0 release](https://github.com/ChristianJ1324/MaterialGen/releases/download/v1.0/MaterialGen.exe) and double-click it. Nothing to install — no Python, no terminal.
+2. Download **`UniversalMaterialImporter.exe`** from the [v1.0 release](https://github.com/ChristianJ1324/Universal-Material-Importer/releases/download/v1.0/UniversalMaterialImporter.exe) and double-click it. Nothing to install — no Python, no terminal.
 3. Choose your Unity project folder when the picker opens (the one containing `Assets` and `ProjectSettings`). The engine is detected automatically.
-4. Drag a material folder or ZIP onto the MaterialGen window — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs. (Or click **Choose Material Folder…** / **Choose ZIP…**, or try a built-in demo preset.)
+4. Drag a material folder or ZIP onto the Universal Material Importer window — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs. (Or click **Choose Material Folder…** / **Choose ZIP…**, or try a built-in demo preset.)
 5. Type a material name in the popup (a good one is already filled in) and click **Import Material**. Unity starts in the background and creates the material; open Unity again when it finishes.
 
-You can also drag folders or ZIPs onto `MaterialGen.exe` (or `MaterialGen.bat` when running from source) to open the GUI, ask for the project and material name, then import right away.
+You can also drag folders or ZIPs onto `UniversalMaterialImporter.exe` (or `UniversalMaterialImporter.bat` when running from source) to open the GUI, ask for the project and material name, then import right away.
 
 Using Unreal or Godot? See [../TUTORIAL.md](../TUTORIAL.md) or [../godot/TUTORIAL.md](../godot/TUTORIAL.md).
 
 ## 1. Drop it into your project (command line)
 
-Download this repo as a ZIP (green **Code** button, then **Download ZIP**). Unzip it and rename the folder to `MaterialGen` if it ends in `-main`.
+Download this repo as a ZIP (green **Code** button, then **Download ZIP**). Unzip it and rename the folder to `Universal-Material-Importer` if it ends in `-main`.
 
 Copy the **whole** folder into your Unity project but keep it outside `Assets`:
 
@@ -25,7 +25,7 @@ YourUnityProject/
 ├── Assets/
 ├── ProjectSettings/
 └── Tools/
-    └── MaterialGen/
+    └── Universal-Material-Importer/
 ```
 
 You need:
@@ -40,26 +40,26 @@ You need:
 Open a terminal in your Unity project folder and run:
 
 ```powershell
-python Tools\MaterialGen\unity\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
+python Tools\Universal-Material-Importer\unity\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
 ```
 
-If MaterialGen is kept outside the project, add `--project "D:\YourUnityProject"`.
+If Universal Material Importer is kept outside the project, add `--project "D:\YourUnityProject"`.
 
 Folders and ambientCG / Poly Haven / FreePBR ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`, `marble_01_2k.zip` becomes `M_Marble01`, `guts-ue.zip` becomes `M_GutsUe`, `guts-unity.zip` becomes `M_GutsUnity`); pass `--name M_Brick` to override it. Preview thumbnails and `spec` maps are ignored, FreePBR Unity-style `metallic.psd` maps are unpacked from RGB metallic + alpha smoothness (and converted back to Unity MetallicSmoothness), and the OpenGL normal (`NormalGL` / `nor_gl` / `normal-ogl`) is selected automatically (a lone DirectX normal is converted).
 
 No maps yet? Try a preset:
 
 ```powershell
-python Tools\MaterialGen\unity\generate_material.py --type pbr --name M_Concrete --preset concrete
+python Tools\Universal-Material-Importer\unity\generate_material.py --type pbr --name M_Concrete --preset concrete
 ```
 
 Unity opens in the background for a few seconds and makes the material. Then open Unity again and look in `Assets/Materials/Brick/M_Brick`.
 
-The first run also copies a helper script into `Assets/Editor/MaterialGen/MaterialGenUnity.cs`. That's normal, leave it there.
+The first run also copies a helper script into `Assets/Editor/UniversalMaterialImporter/UniversalMaterialImporterUnity.cs`. That's normal, leave it there.
 
 ## 3. Changing folders and names
 
-Open `unity/materialgen_config.json`:
+Open `unity/universal_material_importer_config.json`:
 
 | Setting | What it does |
 | --- | --- |
@@ -70,7 +70,7 @@ Open `unity/materialgen_config.json`:
 | `instance_prefix` | Second prefix it strips for the folder name, default `MI_`. |
 | `texture_prefix` | Prefix on texture files, default `T_`. |
 | `texture_suffixes` | End of each texture name: `basecolor`, `normal`, `metallic_smoothness`, `occlusion`, `height`. |
-| `working_folder` | Temp files and logs. Default `Saved/MaterialGen`. |
+| `working_folder` | Temp files and logs. Default `Saved/UniversalMaterialImporter`. |
 | `unity_executable` | Optional path to `Unity.exe` if it isn't found automatically. |
 
 Example: put stuff in `Assets/MyGame/Materials` and call textures `TEX_...`:
@@ -78,7 +78,7 @@ Example: put stuff in `Assets/MyGame/Materials` and call textures `TEX_...`:
 ```json
 {
   "materials_path": "Assets/MyGame/Materials",
-  "shaders_path": "Assets/MyGame/Materials/MaterialGenShaders",
+  "shaders_path": "Assets/MyGame/Materials/UniversalMaterialImporterShaders",
   "texture_prefix": "TEX_",
   "texture_suffixes": {
     "basecolor": "Albedo",
@@ -105,10 +105,10 @@ You get `Assets/MyGame/Materials/Brick/M_Brick.mat` and the maps next to it.
 ## 5. Different config file (optional)
 
 ```powershell
-python Tools\MaterialGen\unity\generate_material.py --config Tools\MaterialGen\my_config.json --type pbr --name M_Brick --preset brick
+python Tools\Universal-Material-Importer\unity\generate_material.py --config Tools\Universal-Material-Importer\my_config.json --type pbr --name M_Brick --preset brick
 ```
 
-Or set `$env:MATERIALGEN_UNITY_CONFIG` to the file path.
+Or set `$env:UNIVERSAL_MATERIAL_IMPORTER_UNITY_CONFIG` to the file path.
 
 ## 6. If something breaks
 

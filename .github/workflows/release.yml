@@ -1,4 +1,4 @@
-name: Release MaterialGen
+name: Release Universal Material Importer
 
 on:
   push:
@@ -30,38 +30,38 @@ jobs:
       - name: Run test suite
         run: python -m unittest discover -s tests -v
 
-      - name: Build standalone MaterialGen.exe
-        run: python -m PyInstaller --noconfirm --clean MaterialGen.spec
+      - name: Build standalone UniversalMaterialImporter.exe
+        run: python -m PyInstaller --noconfirm --clean UniversalMaterialImporter.spec
 
       - name: Verify packaged exe
         shell: pwsh
         run: |
-          $report = Join-Path $env:RUNNER_TEMP "materialgen_selftest.json"
+          $report = Join-Path $env:RUNNER_TEMP "universal_material_importer_selftest.json"
           $quotedReport = '"' + $report + '"'
-          $proc = Start-Process -FilePath "dist\MaterialGen.exe" -ArgumentList "--self-test $quotedReport" -Wait -PassThru
-          Write-Host "MaterialGen.exe exit code: $($proc.ExitCode)"
+          $proc = Start-Process -FilePath "dist\UniversalMaterialImporter.exe" -ArgumentList "--self-test $quotedReport" -Wait -PassThru
+          Write-Host "UniversalMaterialImporter.exe exit code: $($proc.ExitCode)"
           if (Test-Path $report) { Get-Content $report }
-          if ($proc.ExitCode -ne 0) { throw "Packaged MaterialGen.exe self-test failed" }
+          if ($proc.ExitCode -ne 0) { throw "Packaged UniversalMaterialImporter.exe self-test failed" }
           if (-not (Test-Path $report)) { throw "Self-test report was not written" }
           $result = Get-Content $report -Raw | ConvertFrom-Json
-          if (-not $result.ok) { throw "Packaged MaterialGen.exe self-test report was not ok" }
+          if (-not $result.ok) { throw "Packaged UniversalMaterialImporter.exe self-test report was not ok" }
 
       - name: Publish GitHub release with exe
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: MaterialGen ${{ github.ref_name }}
+          name: Universal Material Importer ${{ github.ref_name }}
           body: |
-            ## MaterialGen ${{ github.ref_name }} — download and run
+            ## Universal Material Importer ${{ github.ref_name }} — download and run
 
-            **No Python, no console, no setup.** Download `MaterialGen.exe` below and double-click it.
+            **No Python, no console, no setup.** Download `UniversalMaterialImporter.exe` below and double-click it.
 
             1. Choose your Unreal, Godot or Unity project folder when prompted.
-            2. Drag a material folder or ZIP anywhere onto the MaterialGen window (ambientCG, Poly Haven, FreePBR, Patina exports, or any PBR pack).
-            3. Type a material name and click **Import Material**. MaterialGen builds the material and writes it into your project.
+            2. Drag a material folder or ZIP anywhere onto the Universal Material Importer window (ambientCG, Poly Haven, FreePBR, Patina exports, or any PBR pack).
+            3. Type a material name and click **Import Material**. Universal Material Importer builds the material and writes it into your project.
 
             Works on Windows 10/11 (64-bit). If Windows SmartScreen appears, click **More info → Run anyway** (the exe is new and not code-signed yet). Close Unreal or Unity for the target project before importing.
 
-            Full guide: https://github.com/ChristianJ1324/MaterialGen#how-to-use-it
-          files: dist/MaterialGen.exe
+            Full guide: https://github.com/ChristianJ1324/Universal-Material-Importer#how-to-use-it
+          files: dist/UniversalMaterialImporter.exe
           fail_on_unmatched_files: true

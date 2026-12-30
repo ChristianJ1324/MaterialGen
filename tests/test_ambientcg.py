@@ -22,7 +22,7 @@ from texture_forge import discover_texture_set
 
 class AmbientCGDiscoveryTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory(prefix="materialgen_test_")
+        self.temp = tempfile.TemporaryDirectory(prefix="universal_material_importer_test_")
         self.root = Path(self.temp.name)
         self.folder = self.root / "MetalPlates004_4K-PNG"
         self.folder.mkdir()
@@ -137,7 +137,7 @@ class AmbientCGDiscoveryTests(unittest.TestCase):
 
 class PolyHavenDiscoveryTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory(prefix="materialgen_polyhaven_test_")
+        self.temp = tempfile.TemporaryDirectory(prefix="universal_material_importer_polyhaven_test_")
         self.root = Path(self.temp.name)
         self.source = self.root / "marble_01_2k"
         self._write_mock_pack(self.source)
@@ -196,7 +196,7 @@ class PolyHavenDiscoveryTests(unittest.TestCase):
 
 class FreePBRDiscoveryTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory(prefix="materialgen_freepbr_test_")
+        self.temp = tempfile.TemporaryDirectory(prefix="universal_material_importer_freepbr_test_")
         self.root = Path(self.temp.name)
         self.ue_source = self.root / "guts-ue"
         self.unity_source = self.root / "guts-unity"
@@ -308,7 +308,7 @@ class FreePBRDiscoveryTests(unittest.TestCase):
 @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell is required")
 class ImportLauncherTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory(prefix="materialgen_launcher_test_")
+        self.temp = tempfile.TemporaryDirectory(prefix="universal_material_importer_launcher_test_")
         self.root = Path(self.temp.name)
         source = self.root / "MetalPlates004_4K-PNG"
         source.mkdir()

@@ -1,4 +1,4 @@
-"""Pure, UI-independent logic for the MaterialGen one-click GUI."""
+"""Pure, UI-independent logic for the Universal Material Importer one-click GUI."""
 from __future__ import annotations
 
 import re
@@ -224,7 +224,7 @@ def build_generator_arguments(
 
     script = engine_script_path(engine)
     if not script.is_file():
-        raise ValueError(f"Could not find {script}. Keep the whole MaterialGen folder together.")
+        raise ValueError(f"Could not find {script}. Keep the whole Universal Material Importer folder together.")
 
     if source_path:
         args += ["--textures_dir", str(Path(source_path).expanduser().resolve())]

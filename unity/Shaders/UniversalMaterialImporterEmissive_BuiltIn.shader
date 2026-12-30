@@ -1,4 +1,4 @@
-Shader "MaterialGen/Emissive (Built-in)"
+Shader "UniversalMaterialImporter/Emissive (Built-in)"
 {
     Properties
     {

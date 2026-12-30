@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""MaterialGen - Unity material generator.
+"""Universal Material Importer - Unity material generator.
 
 Generates seamless procedural PBR textures (or imports an external PBR folder),
 converts them to Unity-friendly maps (OpenGL-style normal, MetallicSmoothness,
 AO) and creates a Unity Material asset through the Unity Editor in batch mode.
 Supports URP Lit and Built-in Standard (HDRP is not supported).
 
-Outputs (defaults, configurable in unity/materialgen_config.json):
+Outputs (defaults, configurable in unity/universal_material_importer_config.json):
     Assets/Materials/<Folder>/<Name>.mat
     Assets/Materials/<Folder>/T_<Name>_{BaseColor,Normal,MetallicSmoothness,AO,Height}.png
-    Assets/Materials/MaterialGenShaders/...  (emissive/galaxy shaders)
-    Assets/Editor/MaterialGen/MaterialGenUnity.cs  (auto-installed editor helper)
+    Assets/Materials/UniversalMaterialImporterShaders/...  (emissive/galaxy shaders)
+    Assets/Editor/UniversalMaterialImporter/UniversalMaterialImporterUnity.cs  (auto-installed editor helper)
 
 See unity/TUTORIAL.md for setup and config details.
 """
@@ -31,12 +31,12 @@ for p in (str(REPO_ROOT), str(TOOL_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-import materialgen_common as common  # noqa: E402
+import universal_material_importer_common as common  # noqa: E402
 
 CONFIG_DEFAULTS = {
     "materials_path": "Assets/Materials",
-    "shaders_path": "Assets/Materials/MaterialGenShaders",
-    "editor_script_path": "Assets/Editor/MaterialGen/MaterialGenUnity.cs",
+    "shaders_path": "Assets/Materials/UniversalMaterialImporterShaders",
+    "editor_script_path": "Assets/Editor/UniversalMaterialImporter/UniversalMaterialImporterUnity.cs",
     "material_prefix": "M_",
     "instance_prefix": "MI_",
     "texture_prefix": "T_",
@@ -47,7 +47,7 @@ CONFIG_DEFAULTS = {
         "occlusion": "AO",
         "height": "Height",
     },
-    "working_folder": "Saved/MaterialGen",
+    "working_folder": "Saved/UniversalMaterialImporter",
     "unity_executable": "",
 }
 
@@ -78,7 +78,7 @@ def validate_config(cfg: dict) -> dict:
         )
     work = cfg.get("working_folder")
     if not isinstance(work, str) or not work.strip():
-        raise common.ConfigError("'working_folder' must be a non-empty relative path like Saved/MaterialGen")
+        raise common.ConfigError("'working_folder' must be a non-empty relative path like Saved/UniversalMaterialImporter")
     work_norm = work.strip().replace("\\", "/").strip("/")
     if not work_norm or ".." in work_norm.split("/") or ":" in work_norm:
         raise common.ConfigError(f"'working_folder' must stay inside the project folder (got {work!r})")
@@ -156,8 +156,8 @@ def main(argv=None) -> int:
             CONFIG_DEFAULTS,
             validate_config,
             TOOL_DIR,
-            "materialgen_config.json",
-            "MATERIALGEN_UNITY_CONFIG",
+            "universal_material_importer_config.json",
+            "UNIVERSAL_MATERIAL_IMPORTER_UNITY_CONFIG",
             args.config,
         )
     except common.ConfigError as ex:
@@ -199,7 +199,7 @@ def main(argv=None) -> int:
     if not unity_exe:
         print(
             "ERROR: Unity Editor not found. Pass --unity <path to Unity.exe>, set UNITY_EDITOR, "
-            "or set unity_executable in unity/materialgen_config.json."
+            "or set unity_executable in unity/universal_material_importer_config.json."
         )
         return 2
 
@@ -324,7 +324,7 @@ def main(argv=None) -> int:
         }
 
     # Make sure the editor helper script exists in the Unity project.
-    script_src = TOOL_DIR / "Editor" / "MaterialGenUnity.cs"
+    script_src = TOOL_DIR / "Editor" / "UniversalMaterialImporterUnity.cs"
     script_dst = project_root.joinpath(*cfg["editor_script_path"].split("/"))
     if not script_src.is_file():
         print(f"ERROR: missing Unity editor script: {script_src}")
@@ -346,10 +346,10 @@ def main(argv=None) -> int:
         "scalars": scalars,
         "colors": colors,
         "vectors": vectors,
-        "emissive_shader_urp": str((TOOL_DIR / "Shaders" / "MaterialGenEmissive_URP.shader").resolve()) if args.type == "emissive" else "",
-        "emissive_shader_builtin": str((TOOL_DIR / "Shaders" / "MaterialGenEmissive_BuiltIn.shader").resolve()) if args.type == "emissive" else "",
-        "galaxy_shader_urp": str((TOOL_DIR / "Shaders" / "MaterialGenGalaxy_URP.shader").resolve()) if args.type == "galaxy" else "",
-        "galaxy_shader_builtin": str((TOOL_DIR / "Shaders" / "MaterialGenGalaxy_BuiltIn.shader").resolve()) if args.type == "galaxy" else "",
+        "emissive_shader_urp": str((TOOL_DIR / "Shaders" / "UniversalMaterialImporterEmissive_URP.shader").resolve()) if args.type == "emissive" else "",
+        "emissive_shader_builtin": str((TOOL_DIR / "Shaders" / "UniversalMaterialImporterEmissive_BuiltIn.shader").resolve()) if args.type == "emissive" else "",
+        "galaxy_shader_urp": str((TOOL_DIR / "Shaders" / "UniversalMaterialImporterGalaxy_URP.shader").resolve()) if args.type == "galaxy" else "",
+        "galaxy_shader_builtin": str((TOOL_DIR / "Shaders" / "UniversalMaterialImporterGalaxy_BuiltIn.shader").resolve()) if args.type == "galaxy" else "",
     }
     job_path = work_root / f"{name}_unity_job.json"
     result_path = work_root / f"{name}_unity_result.json"
@@ -362,8 +362,8 @@ def main(argv=None) -> int:
             pass
 
     env = os.environ.copy()
-    env["MATERIALGEN_JOB"] = str(job_path)
-    env["MATERIALGEN_RESULT"] = str(result_path)
+    env["UNIVERSAL_MATERIAL_IMPORTER_JOB"] = str(job_path)
+    env["UNIVERSAL_MATERIAL_IMPORTER_RESULT"] = str(result_path)
 
     cmd = [
         unity_exe,
@@ -371,7 +371,7 @@ def main(argv=None) -> int:
         "-nographics",
         "-quit",
         "-projectPath", str(project_root),
-        "-executeMethod", "MaterialGen.Editor.MaterialGenUnity.RunJob",
+        "-executeMethod", "UniversalMaterialImporter.Editor.UniversalMaterialImporterUnity.RunJob",
         "-logFile", str(log_path),
     ]
     _log(args.quiet, f"[2/4] Launching Unity Editor (batchmode) ...")

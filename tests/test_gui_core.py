@@ -17,13 +17,13 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-import materialgen_gui_core as core
-import materialgen_runner as runner
+import universal_material_importer_gui_core as core
+import universal_material_importer_runner as runner
 
 
 class GuiCoreTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory(prefix="materialgen_gui_test_")
+        self.temp = tempfile.TemporaryDirectory(prefix="universal_material_importer_gui_test_")
         self.root = Path(self.temp.name)
         self.unreal = self.root / "MyUnrealProject"
         (self.unreal / "Content" / "Maps").mkdir(parents=True)
@@ -168,10 +168,10 @@ class GuiCoreTests(unittest.TestCase):
 
 class GuiSmokeTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.temp = tempfile.TemporaryDirectory(prefix="materialgen_gui_smoke_")
+        self.temp = tempfile.TemporaryDirectory(prefix="universal_material_importer_gui_smoke_")
         self.root = Path(self.temp.name)
         try:
-            import MaterialGen_GUI as gui
+            import UniversalMaterialImporter_GUI as gui
         except Exception as ex:  # pragma: no cover - only when Tk is not installed
             self.skipTest(f"Tkinter is unavailable: {ex}")
         self.gui = gui
@@ -181,7 +181,7 @@ class GuiSmokeTests(unittest.TestCase):
 
     def _make_app(self):
         try:
-            app = self.gui.MaterialGenApp(auto_prompt=False)
+            app = self.gui.UniversalMaterialImporterApp(auto_prompt=False)
         except Exception as ex:
             self.skipTest(f"Tk display is unavailable: {ex}")
         app.withdraw()
@@ -339,7 +339,7 @@ class GuiSmokeTests(unittest.TestCase):
 
 class RunnerTests(unittest.TestCase):
     def test_in_process_runner_loads_godot_generator(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="materialgen_runner_test_") as temp:
+        with tempfile.TemporaryDirectory(prefix="universal_material_importer_runner_test_") as temp:
             root = Path(temp)
             project = root / "GodotGame"
             project.mkdir()
@@ -379,7 +379,7 @@ class RunnerTests(unittest.TestCase):
 
     @staticmethod
     def gui_stream(messages):
-        import MaterialGen_GUI as gui
+        import UniversalMaterialImporter_GUI as gui
 
         return gui._QueueStream(messages)
 

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""MaterialGen — one-click PBR material importer for Unreal, Godot and Unity.
+"""Universal Material Importer — one-click PBR material importer for Unreal, Godot and Unity.
 
-Download ``MaterialGen.exe`` from the GitHub release and double-click it, or
-run ``python MaterialGen_GUI.py`` from a checkout. Choose your game project,
-then drop a material folder or ZIP anywhere on the window. MaterialGen asks
+Download ``UniversalMaterialImporter.exe`` from the GitHub release and double-click it, or
+run ``python UniversalMaterialImporter_GUI.py`` from a checkout. Choose your game project,
+then drop a material folder or ZIP anywhere on the window. Universal Material Importer asks
 for a material name and imports it straight away.
 """
 from __future__ import annotations
@@ -24,7 +24,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
-from materialgen_gui_core import (
+from universal_material_importer_gui_core import (
     APP_VERSION,
     ENGINE_LABELS,
     HINTS,
@@ -40,9 +40,9 @@ from materialgen_gui_core import (
     resolve_project_folder,
     sanitize_material_name,
 )
-from materialgen_runner import load_engine_generator, resource_root, run_engine_generator
+from universal_material_importer_runner import load_engine_generator, resource_root, run_engine_generator
 
-try:  # Native Tk drag-and-drop (bundled into MaterialGen.exe).
+try:  # Native Tk drag-and-drop (bundled into UniversalMaterialImporter.exe).
     from tkinterdnd2 import DND_FILES, TkinterDnD
 
     _DND_BACKEND = "tkdnd"
@@ -53,7 +53,7 @@ except Exception:  # pragma: no cover - fallback when running from source
     _BaseWindow = tk.Tk
 
 try:  # Fallback accept-files hook when tkinterdnd2 is unavailable.
-    from materialgen_dnd import dropped_paths_hook
+    from universal_material_importer_dnd import dropped_paths_hook
 except Exception:  # pragma: no cover
     dropped_paths_hook = None
 
@@ -248,10 +248,10 @@ class MaterialNameDialog(tk.Toplevel):
         self.destroy()
 
 
-class MaterialGenApp(_BaseWindow):
+class UniversalMaterialImporterApp(_BaseWindow):
     def __init__(self, auto_prompt: bool = True, initial_sources: list[str] | None = None) -> None:
         super().__init__()
-        self.title(f"MaterialGen v{APP_VERSION} — One-Click Material Importer")
+        self.title(f"Universal Material Importer v{APP_VERSION} — One-Click Material Importer")
         width = max(920, min(1120, self.winfo_screenwidth() - 80))
         height = max(680, min(860, self.winfo_screenheight() - 80))
         self.geometry(f"{width}x{height}")
@@ -259,7 +259,7 @@ class MaterialGenApp(_BaseWindow):
         self.configure(bg=BG)
         self.font_family = "Segoe UI" if os.name == "nt" else "Helvetica"
         self.mono_family = "Cascadia Mono" if os.name == "nt" else "Courier"
-        self._icon_path = TOOL_DIR / "assets" / "materialgen.ico"
+        self._icon_path = TOOL_DIR / "assets" / "universal_material_importer.ico"
         if os.name == "nt" and self._icon_path.is_file():
             try:
                 self.iconbitmap(default=str(self._icon_path))
@@ -289,7 +289,7 @@ class MaterialGenApp(_BaseWindow):
         self._bind_events()
         self._install_drop_targets()
         self._on_engine_change()
-        self._log("Welcome to MaterialGen.", "heading")
+        self._log("Welcome to Universal Material Importer.", "heading")
         self._log("1. Choose your game project.   2. Drop a material folder or ZIP on the window.   3. Type a name — it imports right away.")
         self._log("You can drop another pack any time. Drag and drop works anywhere on this window.", "muted")
         self._poll_job: str | None = self.after(80, self._poll_queue)
@@ -470,7 +470,7 @@ class MaterialGenApp(_BaseWindow):
 
         tk.Label(
             left,
-            text="M",
+            text="U",
             bg=ACCENT,
             fg="#ffffff",
             font=(self.font_family, 19, "bold"),
@@ -482,7 +482,7 @@ class MaterialGenApp(_BaseWindow):
         titles.pack(side="left")
         tk.Label(
             titles,
-            text="MaterialGen",
+            text="Universal Material Importer",
             bg=NAVY,
             fg="#ffffff",
             font=(self.font_family, 19, "bold"),
@@ -557,7 +557,7 @@ class MaterialGenApp(_BaseWindow):
             inner,
             "1",
             "Choose your game project",
-            "Pick your Unreal, Godot or Unity project folder. MaterialGen detects the engine for you.",
+            "Pick your Unreal, Godot or Unity project folder. Universal Material Importer detects the engine for you.",
         ).pack(fill="x")
 
         controls = tk.Frame(inner, bg=CARD)
@@ -706,7 +706,7 @@ class MaterialGenApp(_BaseWindow):
         canvas.create_text(
             width / 2,
             52,
-            text="or click here to choose a folder  ·  MaterialGen asks for a name, then imports it for you",
+            text="or click here to choose a folder  ·  Universal Material Importer asks for a name, then imports it for you",
             fill=MUTED,
             font=(self.font_family, 9),
             tags="zone",
@@ -925,7 +925,7 @@ class MaterialGenApp(_BaseWindow):
         if detected:
             label = ENGINE_LABELS[detected]
             if detected != self._current_engine():
-                self.hint_var.set(f"Looks like {label}. MaterialGen will switch to it automatically — or pick it from the menu.")
+                self.hint_var.set(f"Looks like {label}. Universal Material Importer will switch to it automatically — or pick it from the menu.")
             else:
                 self.hint_var.set(f"{label} project detected. Ready for a material.")
         elif Path(raw).expanduser().exists():
@@ -1037,7 +1037,7 @@ class MaterialGenApp(_BaseWindow):
             self.bell()
             messagebox.showinfo(
                 "Import in progress",
-                "MaterialGen is still importing a material. Drop this one again as soon as it finishes.",
+                "Universal Material Importer is still importing a material. Drop this one again as soon as it finishes.",
                 parent=self,
             )
             return
@@ -1234,7 +1234,7 @@ class MaterialGenApp(_BaseWindow):
             msg = (
                 "Missing Python packages: "
                 + ", ".join(missing)
-                + "\n\nDownload MaterialGen.exe from the GitHub release instead, or run:\n\npip install -r requirements.txt"
+                + "\n\nDownload UniversalMaterialImporter.exe from the GitHub release instead, or run:\n\npip install -r requirements.txt"
             )
             self._log(msg, "err")
             messagebox.showerror("Install Python packages first", msg, parent=self)
@@ -1436,7 +1436,7 @@ class MaterialGenApp(_BaseWindow):
         if self.running:
             if not messagebox.askyesno(
                 "Import in progress",
-                "An import is still running. Close MaterialGen anyway?",
+                "An import is still running. Close Universal Material Importer anyway?",
                 parent=self,
             ):
                 return
@@ -1486,15 +1486,15 @@ def run_self_test(report_path: str) -> int:
         required_files = [
             root / "generate_material.py",
             root / "run_material_job.py",
-            root / "ue_materialgen.py",
-            root / "materialgen_config.json",
+            root / "ue_universal_material_importer.py",
+            root / "universal_material_importer_config.json",
             root / "godot" / "generate_material.py",
-            root / "godot" / "materialgen_config.json",
+            root / "godot" / "universal_material_importer_config.json",
             root / "unity" / "generate_material.py",
-            root / "unity" / "materialgen_config.json",
-            root / "unity" / "Editor" / "MaterialGenUnity.cs",
-            root / "unity" / "Shaders" / "MaterialGenEmissive_URP.shader",
-            root / "unity" / "Shaders" / "MaterialGenGalaxy_URP.shader",
+            root / "unity" / "universal_material_importer_config.json",
+            root / "unity" / "Editor" / "UniversalMaterialImporterUnity.cs",
+            root / "unity" / "Shaders" / "UniversalMaterialImporterEmissive_URP.shader",
+            root / "unity" / "Shaders" / "UniversalMaterialImporterGalaxy_URP.shader",
         ]
         missing_files = [str(path) for path in required_files if not path.is_file()]
         report["missing_files"] = missing_files
@@ -1508,17 +1508,17 @@ def run_self_test(report_path: str) -> int:
                 generators[engine] = f"failed: {ex}"
         report["generators_loaded"] = generators
 
-        with tempfile.TemporaryDirectory(prefix="materialgen_selftest_") as temp:
+        with tempfile.TemporaryDirectory(prefix="universal_material_importer_selftest_") as temp:
             project = Path(temp) / "SmokeProject"
             project.mkdir()
-            (project / "project.godot").write_text("; MaterialGen self-test\n", encoding="utf-8")
+            (project / "project.godot").write_text("; Universal Material Importer self-test\n", encoding="utf-8")
             log = io.StringIO()
             with contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
                 rc = run_engine_generator(
                     "godot",
                     [
                         "--type", "pbr",
-                        "--name", "M_MaterialGenSmoke",
+                        "--name", "M_UniversalMaterialImporterSmoke",
                         "--preset", "metal",
                         "--texture_res", "64",
                         "--project", str(project),
@@ -1526,7 +1526,7 @@ def run_self_test(report_path: str) -> int:
                         "--quiet",
                     ],
                 )
-            material = project / "Materials" / "MaterialGenSmoke" / "M_MaterialGenSmoke.tres"
+            material = project / "Materials" / "UniversalMaterialImporterSmoke" / "M_UniversalMaterialImporterSmoke.tres"
             report["generator_exit_code"] = rc
             report["material_created"] = material.is_file()
             report["log_tail"] = log.getvalue()[-1200:]
@@ -1587,10 +1587,10 @@ def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if "--self-test" in args:
         index = args.index("--self-test")
-        report_path = args[index + 1] if index + 1 < len(args) else str(Path(tempfile.gettempdir()) / "materialgen_selftest.json")
+        report_path = args[index + 1] if index + 1 < len(args) else str(Path(tempfile.gettempdir()) / "universal_material_importer_selftest.json")
         return run_self_test(report_path)
     sources = dropped_material_sources(args)
-    app = MaterialGenApp(auto_prompt=not sources, initial_sources=sources)
+    app = UniversalMaterialImporterApp(auto_prompt=not sources, initial_sources=sources)
     app.mainloop()
     return 0
 

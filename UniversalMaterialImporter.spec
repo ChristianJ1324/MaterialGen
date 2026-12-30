@@ -1,38 +1,38 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""PyInstaller build for the standalone MaterialGen.exe release."""
+"""PyInstaller build for the standalone UniversalMaterialImporter.exe release."""
 
 from pathlib import Path
 
 ROOT = Path(SPECPATH)
 
 datas = [
-    (str(ROOT / "assets" / "materialgen.ico"), "assets"),
-    (str(ROOT / "assets" / "materialgen.png"), "assets"),
-    (str(ROOT / "materialgen_config.json"), "."),
+    (str(ROOT / "assets" / "universal_material_importer.ico"), "assets"),
+    (str(ROOT / "assets" / "universal_material_importer.png"), "assets"),
+    (str(ROOT / "universal_material_importer_config.json"), "."),
     (str(ROOT / "generate_material.py"), "."),
     (str(ROOT / "run_material_job.py"), "."),
-    (str(ROOT / "ue_materialgen.py"), "."),
+    (str(ROOT / "ue_universal_material_importer.py"), "."),
     (str(ROOT / "build_master_materials.py"), "."),
     (str(ROOT / "texture_forge.py"), "."),
     (str(ROOT / "material_sources.py"), "."),
-    (str(ROOT / "materialgen_common.py"), "."),
-    (str(ROOT / "materialgen_config.py"), "."),
+    (str(ROOT / "universal_material_importer_common.py"), "."),
+    (str(ROOT / "universal_material_importer_config.py"), "."),
     (str(ROOT / "godot" / "generate_material.py"), "godot"),
-    (str(ROOT / "godot" / "godot_materialgen.py"), "godot"),
-    (str(ROOT / "godot" / "materialgen_config.json"), "godot"),
+    (str(ROOT / "godot" / "godot_universal_material_importer.py"), "godot"),
+    (str(ROOT / "godot" / "universal_material_importer_config.json"), "godot"),
     (str(ROOT / "unity" / "generate_material.py"), "unity"),
-    (str(ROOT / "unity" / "materialgen_config.json"), "unity"),
-    (str(ROOT / "unity" / "Editor" / "MaterialGenUnity.cs"), "unity/Editor"),
+    (str(ROOT / "unity" / "universal_material_importer_config.json"), "unity"),
+    (str(ROOT / "unity" / "Editor" / "UniversalMaterialImporterUnity.cs"), "unity/Editor"),
     (str(ROOT / "unity" / "Shaders"), "unity/Shaders"),
 ]
 
 hiddenimports = [
-    "materialgen_runner",
-    "materialgen_gui_core",
-    "materialgen_dnd",
+    "universal_material_importer_runner",
+    "universal_material_importer_gui_core",
+    "universal_material_importer_dnd",
     "material_sources",
-    "materialgen_common",
-    "materialgen_config",
+    "universal_material_importer_common",
+    "universal_material_importer_config",
     "texture_forge",
     "numpy",
     "PIL",
@@ -48,7 +48,7 @@ hiddenimports = [
 ]
 
 a = Analysis(
-    ["MaterialGen_GUI.py"],
+    ["UniversalMaterialImporter_GUI.py"],
     pathex=[str(ROOT)],
     binaries=[],
     datas=datas,
@@ -68,7 +68,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name="MaterialGen",
+    name="UniversalMaterialImporter",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -81,6 +81,6 @@ exe = EXE(
     target_arch=None,
     codesign_identity=None,
     entitlements_file=None,
-    icon=str(ROOT / "assets" / "materialgen.ico"),
+    icon=str(ROOT / "assets" / "universal_material_importer.ico"),
     version=str(ROOT / "version_info.txt"),
 )

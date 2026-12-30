@@ -1,7 +1,7 @@
 {
   "materials_path": "Assets/Materials",
-  "shaders_path": "Assets/Materials/MaterialGenShaders",
-  "editor_script_path": "Assets/Editor/MaterialGen/MaterialGenUnity.cs",
+  "shaders_path": "Assets/Materials/UniversalMaterialImporterShaders",
+  "editor_script_path": "Assets/Editor/UniversalMaterialImporter/UniversalMaterialImporterUnity.cs",
   "material_prefix": "M_",
   "instance_prefix": "MI_",
   "texture_prefix": "T_",
@@ -12,6 +12,6 @@
     "occlusion": "AO",
     "height": "Height"
   },
-  "working_folder": "Saved/MaterialGen",
+  "working_folder": "Saved/UniversalMaterialImporter",
   "unity_executable": ""
 }

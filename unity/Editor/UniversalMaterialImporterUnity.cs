@@ -1,8 +1,8 @@
-// MaterialGen Unity Editor helper.
-// This file is auto-copied into <YourUnityProject>/Assets/Editor/MaterialGen/ by
+// Universal Material Importer Unity Editor helper.
+// This file is auto-copied into <YourUnityProject>/Assets/Editor/UniversalMaterialImporter/ by
 // unity/generate_material.py and invoked with:
-//   Unity.exe -batchmode -quit -projectPath <project> -executeMethod MaterialGen.Editor.MaterialGenUnity.RunJob
-// It reads the job JSON from $MATERIALGEN_JOB and writes the result to $MATERIALGEN_RESULT.
+//   Unity.exe -batchmode -quit -projectPath <project> -executeMethod UniversalMaterialImporter.Editor.UniversalMaterialImporterUnity.RunJob
+// It reads the job JSON from $UNIVERSAL_MATERIAL_IMPORTER_JOB and writes the result to $UNIVERSAL_MATERIAL_IMPORTER_RESULT.
 
 using System;
 using System.Collections.Generic;
@@ -12,9 +12,9 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-namespace MaterialGen.Editor
+namespace UniversalMaterialImporter.Editor
 {
-    public static class MaterialGenUnity
+    public static class UniversalMaterialImporterUnity
     {
         [Serializable]
         public class TexEntry
@@ -84,8 +84,8 @@ namespace MaterialGen.Editor
 
         public static void RunJob()
         {
-            string jobPath = Environment.GetEnvironmentVariable("MATERIALGEN_JOB");
-            string resultPath = Environment.GetEnvironmentVariable("MATERIALGEN_RESULT");
+            string jobPath = Environment.GetEnvironmentVariable("UNIVERSAL_MATERIAL_IMPORTER_JOB");
+            string resultPath = Environment.GetEnvironmentVariable("UNIVERSAL_MATERIAL_IMPORTER_RESULT");
             Result result = new Result();
             result.ok = false;
             result.warnings = new string[0];
@@ -93,7 +93,7 @@ namespace MaterialGen.Editor
             try
             {
                 if (string.IsNullOrEmpty(jobPath))
-                    throw new Exception("MATERIALGEN_JOB environment variable is required");
+                    throw new Exception("UNIVERSAL_MATERIAL_IMPORTER_JOB environment variable is required");
                 if (!File.Exists(jobPath))
                     throw new Exception("Job file not found: " + jobPath);
 
@@ -144,14 +144,14 @@ namespace MaterialGen.Editor
                 result.shader = mat.shader != null ? mat.shader.name : "";
                 result.saved = File.Exists(materialFull) && AssetDatabase.LoadAssetAtPath<Material>(job.material_asset_path) != null;
                 result.ok = result.saved;
-                Debug.Log("MATERIALGEN Unity material " + job.material_asset_path + " pipeline=" + pipeline +
+                Debug.Log("UNIVERSAL_MATERIAL_IMPORTER Unity material " + job.material_asset_path + " pipeline=" + pipeline +
                           " shader=" + result.shader + " saved=" + result.saved);
             }
             catch (Exception ex)
             {
                 result.ok = false;
                 result.error = ex.ToString();
-                Debug.LogError("MATERIALGEN Unity job failed: " + result.error);
+                Debug.LogError("UNIVERSAL_MATERIAL_IMPORTER Unity job failed: " + result.error);
             }
 
             result.warnings = warnings.ToArray();
@@ -166,7 +166,7 @@ namespace MaterialGen.Editor
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogError("MATERIALGEN could not write result file: " + ex);
+                    Debug.LogError("UNIVERSAL_MATERIAL_IMPORTER could not write result file: " + ex);
                 }
             }
         }
@@ -297,13 +297,13 @@ namespace MaterialGen.Editor
             if (job.type == "emissive")
             {
                 string src = urp ? job.emissive_shader_urp : job.emissive_shader_builtin;
-                string fileName = urp ? "MaterialGenEmissive_URP.shader" : "MaterialGenEmissive_BuiltIn.shader";
+                string fileName = urp ? "UniversalMaterialImporterEmissive_URP.shader" : "UniversalMaterialImporterEmissive_BuiltIn.shader";
                 return EnsureShader(src, job.shaders_path, fileName, warnings);
             }
             if (job.type == "galaxy")
             {
                 string src = urp ? job.galaxy_shader_urp : job.galaxy_shader_builtin;
-                string fileName = urp ? "MaterialGenGalaxy_URP.shader" : "MaterialGenGalaxy_BuiltIn.shader";
+                string fileName = urp ? "UniversalMaterialImporterGalaxy_URP.shader" : "UniversalMaterialImporterGalaxy_BuiltIn.shader";
                 return EnsureShader(src, job.shaders_path, fileName, warnings);
             }
             return null;

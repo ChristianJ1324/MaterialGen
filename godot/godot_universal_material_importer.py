@@ -1,4 +1,4 @@
-"""Godot 4 material writer helpers for MaterialGen.
+"""Godot 4 material writer helpers for Universal Material Importer.
 
 Writes plain-text Godot ``.tres`` resources (ORMMaterial3D, StandardMaterial3D,
 or ShaderMaterial with an embedded Shader) next to their PNG maps.
@@ -12,7 +12,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-import materialgen_common as common
+import universal_material_importer_common as common
 
 CONFIG_DEFAULTS = {
     "materials_path": "res://Materials",
@@ -25,7 +25,7 @@ CONFIG_DEFAULTS = {
         "orm": "ORM",
         "height": "Height",
     },
-    "working_folder": "Saved/MaterialGen",
+    "working_folder": "Saved/UniversalMaterialImporter",
     "godot_executable": "",
 }
 
@@ -46,7 +46,7 @@ def validate_config(cfg: dict) -> dict:
         )
     work = cfg.get("working_folder")
     if not isinstance(work, str) or not work.strip():
-        raise common.ConfigError("'working_folder' must be a non-empty relative path like Saved/MaterialGen")
+        raise common.ConfigError("'working_folder' must be a non-empty relative path like Saved/UniversalMaterialImporter")
     work_norm = work.strip().replace("\\", "/").strip("/")
     if not work_norm or ".." in work_norm.split("/") or ":" in work_norm:
         raise common.ConfigError(f"'working_folder' must stay inside the project folder (got {work!r})")
@@ -274,12 +274,12 @@ def _shader_material_tres(shader_code: str, param_lines: list[str]) -> str:
     lines = [
         '[gd_resource type="ShaderMaterial" format=3]',
         "",
-        '[sub_resource type="Shader" id="Shader_materialgen"]',
+        '[sub_resource type="Shader" id="Shader_universal_material_importer"]',
         f'code = "{code}"',
         "",
         "[resource]",
         "render_priority = 0",
-        'shader = SubResource("Shader_materialgen")',
+        'shader = SubResource("Shader_universal_material_importer")',
     ]
     lines.extend(param_lines)
     lines.append("")

@@ -1,4 +1,4 @@
-Shader "MaterialGen/Emissive (URP)"
+Shader "UniversalMaterialImporter/Emissive (URP)"
 {
     Properties
     {

@@ -1,8 +1,8 @@
 """UE 5.9 Editor-Python material pipeline worker.
 
 Runs INSIDE Unreal (UnrealEditor-Cmd.exe -run=pythonscript, or the live editor).
-Paths and asset names come from materialgen_config.json (next to this file,
-or $MATERIALGEN_CONFIG / the job's "config" block). With the default config
+Paths and asset names come from universal_material_importer_config.json (next to this file,
+or $UNIVERSAL_MATERIAL_IMPORTER_CONFIG / the job's "config" block). With the default config
 this creates:
     <masters_path>/M_Master_PBR
     <masters_path>/M_Master_Emissive
@@ -31,7 +31,7 @@ from pathlib import Path
 
 import unreal
 
-import materialgen_config as mgconfig
+import universal_material_importer_config as mgconfig
 
 _CFG = mgconfig.load_config()
 
@@ -91,7 +91,7 @@ def _write_solid_png(path: Path, rgb: tuple[int, int, int], size: int = 16) -> N
 def _delete_asset_if_exists(asset_path: str) -> None:
     if eal.does_asset_exist(asset_path):
         ok = eal.delete_asset(asset_path)
-        unreal.log(f"MATERIALGEN delete {asset_path} -> {ok}")
+        unreal.log(f"UNIVERSAL_MATERIAL_IMPORTER delete {asset_path} -> {ok}")
         if eal.does_asset_exist(asset_path):
             raise RuntimeError(f"Could not delete existing asset {asset_path}")
 
@@ -168,7 +168,7 @@ def import_texture(source_path: str, dest_path: str, asset_name: str, kind: str)
     saved = bool(eal.save_loaded_asset(tex, False))
     if not saved:
         raise RuntimeError(f"Failed to save imported texture {full_path}")
-    unreal.log(f"MATERIALGEN texture imported {full_path} kind={kind} compression={tex.get_editor_property('compression_settings')} srgb={tex.get_editor_property('srgb')}")
+    unreal.log(f"UNIVERSAL_MATERIAL_IMPORTER texture imported {full_path} kind={kind} compression={tex.get_editor_property('compression_settings')} srgb={tex.get_editor_property('srgb')}")
     return full_path
 
 
@@ -610,7 +610,7 @@ def _build_glass(mat) -> None:
         tt_out = g.add(unreal.MaterialExpressionThinTranslucentMaterialOutput)
         g.connect(tint, "RGB", tt_out, "TransmittanceColor")
     except Exception as ex:
-        unreal.log_warning(f"MATERIALGEN ThinTranslucentMaterialOutput setup failed: {ex}")
+        unreal.log_warning(f"UNIVERSAL_MATERIAL_IMPORTER ThinTranslucentMaterialOutput setup failed: {ex}")
 
 
 # ----------------------------------------------------------------------------
@@ -804,7 +804,7 @@ def build_master(master_type: str, defaults=None) -> dict:
         "ok": bool(saved and not errors),
     }
     unreal.log(
-        f"MATERIALGEN master {path} saved={saved} errors={len(errors)} expressions={n_expr}"
+        f"UNIVERSAL_MATERIAL_IMPORTER master {path} saved={saved} errors={len(errors)} expressions={n_expr}"
     )
     return result
 
@@ -924,7 +924,7 @@ def run_job(job: dict) -> dict:
         }
         result["ok"] = bool(saved and not errors)
         unreal.log(
-            f"MATERIALGEN instance {mi_path} parent={master_path} saved={saved} errors={len(errors)}"
+            f"UNIVERSAL_MATERIAL_IMPORTER instance {mi_path} parent={master_path} saved={saved} errors={len(errors)}"
         )
     except Exception:
         result["ok"] = False
