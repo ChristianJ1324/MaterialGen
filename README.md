@@ -21,17 +21,17 @@ On Windows you can open a terminal in a folder by clicking the address bar in Fi
 
 ## Got your own maps instead of Patina?
 
-Any folder or ZIP of PBR maps works too. Just point `--textures_dir` at it; `--name` is optional for external maps. It finds common names like BaseColor/Albedo/Diffuse/Color, Normal/NRM/NormalDX/NormalGL, ORM/ARM/RMA and Height/Displacement. ambientCG thumbnails and scene files are ignored. If you have separate AO, Roughness and Metalness maps instead of a packed ORM, it packs them into ORM for you (white AO when no AO map exists). Unreal selects NormalDX; Godot and Unity select NormalGL, converting a lone opposite-format normal when needed.
+Any folder or ZIP of PBR maps works too. Just point `--textures_dir` at it; `--name` is optional for external maps. It finds common names like BaseColor/Albedo/Diffuse/Color, Normal/NRM/NormalDX/NormalGL, ORM/ARM/RMA and Height/Displacement, including ambientCG and Poly Haven naming such as `MetalPlates004_4K-PNG_Color.png` and `marble_01_diff_2k.png`. Thumbnails, `spec` maps and scene files are ignored. If you have separate AO, Roughness and Metalness maps instead of a packed ORM, it packs them into ORM for you (white AO when no AO map exists). Unreal selects the DirectX normal (`NormalDX` or `nor_dx`); Godot and Unity select the OpenGL normal (`NormalGL` or `nor_gl`), converting a lone opposite-format normal when needed.
 
 ```powershell
 python Tools\MaterialGen\godot\generate_material.py --type pbr --name M_MyMaterial --textures_dir "D:\Textures\MyMaterial"
 ```
 
-Same thing for Unity, just change `godot` to `unity`. For Unreal you can drag one or more map folders or ambientCG ZIPs straight onto `ImportMaterial.bat`; press Enter to accept each derived material name.
+Same thing for Unity, just change `godot` to `unity`. For Unreal you can drag one or more map folders or ambientCG / Poly Haven ZIPs straight onto `ImportMaterial.bat`; press Enter to accept each derived material name.
 
 ## Unreal Engine 5.9
 
-The GUI above works out of the box. Want the Unreal one-click importer instead? Copy the whole folder into `YourProject/Tools/MaterialGen`, then double-click `ImportMaterial.bat`. Drop map folders or ambientCG ZIPs on it (multiple at once works), or double-click it and pick a folder. Press Enter to accept each default name and it builds the materials in your project for you.
+The GUI above works out of the box. Want the Unreal one-click importer instead? Copy the whole folder into `YourProject/Tools/MaterialGen`, then double-click `ImportMaterial.bat`. Drop map folders or ambientCG / Poly Haven ZIPs on it (multiple at once works), or double-click it and pick a folder. Press Enter to accept each default name and it builds the materials in your project for you.
 
 Command line version and how to change paths/names: [TUTORIAL.md](TUTORIAL.md)
 

@@ -366,16 +366,26 @@ def _load_gray(path: Path, size: tuple[int, int]) -> np.ndarray:
 
 
 def normal_map_format(path: str | os.PathLike) -> str | None:
-    """Return DirectX/OpenGL when the filename explicitly states a convention."""
+    """Return DirectX/OpenGL when the filename explicitly states a convention.
+
+    Supports ambientCG's ``NormalDX``/``NormalGL`` and Poly Haven's
+    ``nor_dx_2k``/``nor_gl_2k`` (including other resolution tags).
+    """
     parts = _stem_tokens(Path(path).stem)
+    while parts and re.fullmatch(r"(?:\d+k|png|jpe?g|tga|tiff?|bmp)", parts[-1]):
+        parts.pop()
     if not parts:
         return None
     suffix = "".join(parts[-2:]) if len(parts) >= 2 else parts[-1]
-    if parts[-1] == "normaldx" or suffix == "normaldx":
+    if parts[-1] == "normaldx" or suffix in ("normaldx", "nordx"):
         return "directx"
-    if parts[-1] == "normalgl" or suffix == "normalgl":
+    if parts[-1] == "normalgl" or suffix in ("normalgl", "norgl"):
         return "opengl"
     return None
+
+
+def _strip_trailing_resolution(stem: str) -> str:
+    return re.sub(r"(?i)[-_\s]+\d+k$", "", stem)
 
 
 def _asset_key(stem: str) -> str:
@@ -388,8 +398,9 @@ def _preview_paths(files: list[Path], folder: Path, basecolor_files: list[Path])
     """Identify bare ambientCG thumbnails, including <AssetID>.png previews."""
     keys = {_asset_key(folder.name)}
     for base in basecolor_files:
-        prefix = _BASECOLOR_SUFFIX_RE.sub("", base.stem)
-        if prefix != base.stem:
+        base_stem = _strip_trailing_resolution(base.stem)
+        prefix = _BASECOLOR_SUFFIX_RE.sub("", base_stem)
+        if prefix != base_stem:
             keys.add(_asset_key(prefix))
     return {
         f for f in files

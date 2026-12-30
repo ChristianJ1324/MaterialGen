@@ -35,7 +35,7 @@ Open a terminal in your Unity project folder and run:
 python Tools\MaterialGen\unity\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
 ```
 
-Folders and ambientCG ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`); pass `--name M_Brick` to override it. Preview thumbnails are ignored, and NormalGL is selected automatically (a lone NormalDX map is converted).
+Folders and ambientCG / Poly Haven ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`, `marble_01_2k.zip` becomes `M_Marble01`); pass `--name M_Brick` to override it. Preview thumbnails and `spec` maps are ignored, and the OpenGL normal (`NormalGL` / `nor_gl`) is selected automatically (a lone DirectX normal is converted).
 
 No maps yet? Try a preset:
 

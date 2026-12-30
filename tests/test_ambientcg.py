@@ -134,6 +134,65 @@ class AmbientCGDiscoveryTests(unittest.TestCase):
                 self.assertEqual(default_material_name(source), expected)
 
 
+class PolyHavenDiscoveryTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temp = tempfile.TemporaryDirectory(prefix="materialgen_polyhaven_test_")
+        self.root = Path(self.temp.name)
+        self.source = self.root / "marble_01_2k"
+        self._write_mock_pack(self.source)
+
+    def tearDown(self) -> None:
+        self.temp.cleanup()
+
+    @staticmethod
+    def _write_mock_pack(root: Path) -> None:
+        folder = root / "textures"
+        folder.mkdir(parents=True, exist_ok=True)
+        Image.new("L", (2, 2), 100).save(folder / "marble_01_disp_2k.png")
+        Image.new("L", (2, 2), 200).save(folder / "marble_01_ao_2k.png")
+        Image.new("RGB", (2, 2), (200, 80, 240)).save(folder / "marble_01_arm_2k.png")
+        Image.new("RGB", (2, 2), (128, 10, 255)).save(folder / "marble_01_nor_dx_2k.png")
+        Image.new("RGB", (2, 2), (128, 240, 255)).save(folder / "marble_01_nor_gl_2k.png")
+        Image.new("L", (2, 2), 64).save(folder / "marble_01_rough_2k.png")
+        Image.new("RGB", (2, 2), (100, 100, 100)).save(folder / "marble_01_spec_2k.png")
+        Image.new("RGB", (2, 2), (30, 40, 50)).save(folder / "marble_01_diff_2k.png")
+        # Poly Haven previews are bare asset-name images and must not win.
+        Image.new("RGB", (2, 2), (255, 0, 0)).save(root / "marble_01.png")
+
+    def _archive(self) -> Path:
+        archive = self.root / "marble_01_2k.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            for path in self.source.rglob("*"):
+                if path.is_file():
+                    zf.write(path, path.relative_to(self.source).as_posix())
+        return archive
+
+    def test_polyhaven_maps_and_engine_normals_from_zip(self) -> None:
+        archive = self._archive()
+        for convention, expected_normal in (
+            ("directx", "marble_01_nor_dx_2k.png"),
+            ("opengl", "marble_01_nor_gl_2k.png"),
+        ):
+            with self.subTest(convention=convention):
+                found, warnings = discover_texture_set(
+                    archive,
+                    self.root / f"work_{convention}",
+                    "M_Marble01",
+                    normal_format=convention,
+                )
+                self.assertEqual(Path(found["basecolor"]).name, "marble_01_diff_2k.png")
+                self.assertEqual(Path(found["normal"]).name, expected_normal)
+                self.assertEqual(Path(found["orm"]).name, "marble_01_arm_2k.png")
+                self.assertEqual(Path(found["height"]).name, "marble_01_disp_2k.png")
+                self.assertFalse(any("converted" in warning.lower() for warning in warnings))
+                self.assertNotIn("marble_01_spec_2k.png", [Path(p).name for p in found.values()])
+                self.assertNotIn("marble_01.png", [Path(p).name for p in found.values()])
+
+    def test_polyhaven_default_name(self) -> None:
+        self.assertEqual(default_material_name("marble_01_2k.zip"), "M_Marble01")
+        self.assertEqual(default_material_name("marble_01_2k"), "M_Marble01")
+
+
 @unittest.skipUnless(os.name == "nt" and shutil.which("powershell"), "Windows PowerShell is required")
 class ImportLauncherTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -167,6 +226,26 @@ class ImportLauncherTests(unittest.TestCase):
         )
         self.assertEqual(bat.returncode, 0, bat.stdout + bat.stderr)
         self.assertIn("Asset name : M_MetalPlates004", bat.stdout)
+
+    def test_polyhaven_zip_dry_run_name(self) -> None:
+        source = self.root / "marble_01_2k"
+        PolyHavenDiscoveryTests._write_mock_pack(source)
+        archive = self.root / "marble_01_2k.zip"
+        with zipfile.ZipFile(archive, "w") as zf:
+            for path in source.rglob("*"):
+                if path.is_file():
+                    zf.write(path, path.relative_to(source).as_posix())
+        result = subprocess.run(
+            [
+                "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                "-File", str(ROOT / "ImportMaterial.ps1"),
+                "-NoPause", "-DryRun", "-Folder", str(archive),
+            ],
+            capture_output=True, text=True, errors="replace",
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Asset name : M_Marble01", result.stdout)
+        self.assertIn("Generated/Marble01/M_Marble01", result.stdout)
 
     def test_multiple_positional_zip_imports(self) -> None:
         second = self.root / "MetalPlates005_2K-JPG.zip"

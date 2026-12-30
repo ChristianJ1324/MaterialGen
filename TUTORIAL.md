@@ -24,7 +24,7 @@ You need UE 5.9 and Python 3 with `numpy` and `Pillow` (`pip install numpy Pillo
 
 ## 2. Just want to import your Patina maps?
 
-Double-click `Tools\MaterialGen\ImportMaterial.bat`. Pick the folder with your maps, or drag one or more folders / ambientCG ZIPs onto the bat file. It extracts ZIPs temporarily, ignores preview thumbnails, chooses NormalDX for Unreal, and packs missing AO as white. Press Enter to accept each derived name (for example `MetalPlates004_4K-PNG.zip` -> `M_MetalPlates004`), then it imports everything and builds the materials.
+Double-click `Tools\MaterialGen\ImportMaterial.bat`. Pick the folder with your maps, or drag one or more folders / ambientCG or Poly Haven ZIPs onto the bat file. It extracts ZIPs temporarily, ignores preview thumbnails and `spec` maps, chooses DirectX normals (`NormalDX` / `nor_dx`) for Unreal, and packs missing AO as white. Press Enter to accept each derived name (for example `MetalPlates004_4K-PNG.zip` -> `M_MetalPlates004`, `marble_01_2k.zip` -> `M_Marble01`), then it imports everything and builds the materials.
 
 To verify dropped paths and names without launching Unreal, run `ImportMaterial.bat -NoPause -DryRun "D:\Textures\MetalPlates004_4K-PNG.zip"`.
 

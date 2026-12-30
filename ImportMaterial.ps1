@@ -126,9 +126,10 @@ function Get-MapFolderScore([string]$MapFolder) {
         Where-Object { $exts -contains $_.Extension.ToLowerInvariant() })
     if ($images.Count -eq 0) { return 0 }
     $basePattern = '(?i)(?:^|[_\-\s.])(?:base[_\-\s]?colou?r|albedo|diffuse|diff|colou?r|col|bc|d)$'
-    $mapPattern = '(?i)(?:^|[_\-\s.])(?:normal(?:dx|gl|map)?|nrm|orm|arm|ao|ambient[_\-\s]?occlusion|roughness|metallic|metalness|height|disp|displacement)$'
-    if (@($images | Where-Object { $_.BaseName -match $basePattern }).Count -gt 0) { return 3 }
-    if (@($images | Where-Object { $_.BaseName -match $mapPattern }).Count -gt 0) { return 2 }
+    $mapPattern = '(?i)(?:^|[_\-\s.])(?:normal(?:dx|gl|map)?|nor(?:[_\-\s]?(?:dx|gl))?|nrm|orm|arm|ao|ambient[_\-\s]?occlusion|roughness|metallic|metalness|height|disp|displacement)$'
+    $mapNames = @($images | ForEach-Object { $_.BaseName -replace '(?i)[-_\s]+\d+k$', '' })
+    if (@($mapNames | Where-Object { $_ -match $basePattern }).Count -gt 0) { return 3 }
+    if (@($mapNames | Where-Object { $_ -match $mapPattern }).Count -gt 0) { return 2 }
     return 1
 }
 

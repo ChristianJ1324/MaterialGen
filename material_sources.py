@@ -18,9 +18,10 @@ _BASECOLOR_SUFFIX_RE = re.compile(
 )
 _MAP_SUFFIX_RE = re.compile(
     r"(?i)(?:^|[_\-\s.])(?:base[_\-\s]?colou?r|albedo|diffuse|diff|colou?r|col|bc|"
-    r"normal(?:dx|gl|map)?|nrm|nor|norm|orm|arm|rma|ao|ambient[_\-\s]?occlusion|"
+    r"normal(?:dx|gl|map)?|nor(?:[_\-\s]?(?:dx|gl))?|nrm|norm|orm|arm|rma|ao|ambient[_\-\s]?occlusion|"
     r"occlusion|roughness|rough|rgh|metallic|metalness|metal|height|heightmap|disp|displacement)$"
 )
+_TRAILING_RESOLUTION_RE = re.compile(r"(?i)[-_\s]+\d+k$")
 
 
 def default_material_name(source: str | os.PathLike, material_prefix: str = "M_") -> str:
@@ -83,8 +84,9 @@ def _folder_score(folder: Path) -> tuple[int, int]:
         return (0, 0)
     if not images:
         return (0, 0)
-    has_basecolor = any(_BASECOLOR_SUFFIX_RE.search(p.stem) for p in images)
-    has_maps = any(_MAP_SUFFIX_RE.search(p.stem) for p in images)
+    map_stems = [_TRAILING_RESOLUTION_RE.sub("", p.stem) for p in images]
+    has_basecolor = any(_BASECOLOR_SUFFIX_RE.search(stem) for stem in map_stems)
+    has_maps = any(_MAP_SUFFIX_RE.search(stem) for stem in map_stems)
     return (3 if has_basecolor else 2 if has_maps else 1, len(images))
 
 
