@@ -6,9 +6,9 @@ Universal Material Importer is a one-click PBR material importer for **Unreal En
 
 ### [Download UniversalMaterialImporter.exe (v1.0 for Windows)](https://github.com/ChristianJ1324/Universal-Material-Importer/releases/download/v1.0/UniversalMaterialImporter.exe)
 
-[All releases](https://github.com/ChristianJ1324/Universal-Material-Importer/releases) · [Screenshot](docs/screenshot.png)
+[All releases](https://github.com/ChristianJ1324/Universal-Material-Importer/releases) · [Screenshot](docs/screenshot-dark.png)
 
-![Universal Material Importer GUI](docs/screenshot.png)
+![Universal Material Importer GUI](docs/screenshot-dark.png)
 
 ## How to use it
 
