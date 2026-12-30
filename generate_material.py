@@ -27,7 +27,6 @@ import time
 from pathlib import Path
 
 TOOL_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = TOOL_DIR.parents[1]
 if str(TOOL_DIR) not in sys.path:
     sys.path.insert(0, str(TOOL_DIR))
 

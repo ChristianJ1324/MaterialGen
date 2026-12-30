@@ -1,16 +1,22 @@
 # MaterialGen for Unreal Engine 5.9
 
-Super short guide. You only edit one json file to change folders or names.
+One-click material importer. Use the GUI for the easiest setup, or the Unreal-only console launcher below.
 
-Easiest way: skip the terminal and use the GUI. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder), pick your project and maps folder, hit Create Material. The rest of this page is for terminal use and changing folders/names.
+## 1. Use the GUI (recommended)
+
+1. Install Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
+2. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder). Keep MaterialGen anywhere; it does not need to be inside your project.
+3. Choose your Unreal project folder (the one containing the `.uproject`). Close Unreal for that project first.
+4. Queue as many material folders or ZIPs as you like — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs — or add a built-in preset.
+5. Press **Import Materials**. The first run builds a few master materials in the background and takes about a minute; later runs are much faster.
+
+You can also drag folders or ZIPs onto `MaterialGen.bat` to open the GUI with them already queued.
 
 Using Godot or Unity? See [godot/TUTORIAL.md](godot/TUTORIAL.md) or [unity/TUTORIAL.md](unity/TUTORIAL.md).
 
-## 1. Drop it into your project
+## 2. Unreal-only console importer
 
-Download this repo as a ZIP (green **Code** button, then **Download ZIP**). Unzip it and rename the folder to `MaterialGen` if it ends in `-main`.
-
-Copy the **whole** folder into your Unreal project like this:
+If you copy MaterialGen into your project, you also get the Windows-only console launcher. Copy the **whole** folder into your Unreal project like this:
 
 ```
 YourProject/
@@ -20,21 +26,19 @@ YourProject/
     └── MaterialGen/
 ```
 
-You need UE 5.9 and Python 3 with `numpy` and `Pillow` (`pip install numpy Pillow`).
+You need UE 5.9 and Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
 
-## 2. Just want to import your Patina maps?
-
-Double-click `Tools\MaterialGen\ImportMaterial.bat`. Pick the folder with your maps, or drag one or more folders / ambientCG or Poly Haven ZIPs onto the bat file. It extracts ZIPs temporarily, ignores preview thumbnails and `spec` maps, chooses DirectX normals (`NormalDX` / `nor_dx`) for Unreal, and packs missing AO as white. Press Enter to accept each derived name (for example `MetalPlates004_4K-PNG.zip` -> `M_MetalPlates004`, `marble_01_2k.zip` -> `M_Marble01`), then it imports everything and builds the materials.
+Double-click `Tools\MaterialGen\ImportMaterial.bat`. Pick the folder with your maps, or drag one or more folders / ambientCG, Poly Haven or FreePBR ZIPs onto the bat file. It extracts ZIPs temporarily, ignores preview thumbnails and `spec` maps, chooses/converts DirectX normals (`NormalDX`, `nor_dx`, `normal-dx`) for Unreal, converts FreePBR Unity-style `metallic.psd` smoothness from alpha, and packs missing AO as white. Press Enter to accept each derived name (for example `MetalPlates004_4K-PNG.zip` -> `M_MetalPlates004`, `marble_01_2k.zip` -> `M_Marble01`, `guts-ue.zip` -> `M_GutsUe`, `guts-unity.zip` -> `M_GutsUnity`), then it imports everything and builds the materials.
 
 To verify dropped paths and names without launching Unreal, run `ImportMaterial.bat -NoPause -DryRun "D:\Textures\MetalPlates004_4K-PNG.zip"`.
 
-You can also run it from a terminal:
+You can also run the generator from a terminal:
 
 ```powershell
 python Tools\MaterialGen\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
 ```
 
-`--textures_dir` accepts a folder or ZIP. For external maps, `--name` is optional and defaults from the cleaned source name; add `--name M_Brick` to override it.
+If MaterialGen lives outside your project, add `--project "D:\YourProject\YourProject.uproject"`. `--textures_dir` accepts a folder or ZIP. For external maps, `--name` is optional and defaults from the cleaned source name; add `--name M_Brick` to override it.
 
 Or make a test material with no maps at all:
 

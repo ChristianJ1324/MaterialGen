@@ -1,3 +1,6 @@
 __pycache__/
 *.pyc
 Saved/
+imports/
+.venv/
+venv/

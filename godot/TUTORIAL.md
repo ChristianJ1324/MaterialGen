@@ -1,12 +1,20 @@
 # MaterialGen for Godot 4
 
-Super short guide. You only edit one json file to change folders or names.
+One-click material importer. Use the GUI for the easiest setup, or run the Godot command-line generator below.
 
-Easiest way: skip the terminal and use the GUI. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder), pick your Godot project and maps folder, hit Create Material. The rest of this page is for terminal use and changing folders/names.
+## Use the GUI (recommended)
+
+1. Install Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
+2. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder). Keep MaterialGen anywhere; it does not need to be inside your project.
+3. Choose your Godot project folder (the one containing `project.godot`).
+4. Queue material folders or ZIPs — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs — or add a built-in preset.
+5. Press **Import Materials**.
+
+If Godot is on your PATH or set in `godot_executable`, MaterialGen also runs a headless Godot import. Otherwise, open the project in the editor once to import the PNG textures. You can also drag folders or ZIPs onto `MaterialGen.bat` to open the GUI with them queued.
 
 Using Unreal or Unity? See [../TUTORIAL.md](../TUTORIAL.md) or [../unity/TUTORIAL.md](../unity/TUTORIAL.md).
 
-## 1. Drop it into your project
+## 1. Drop it into your project (command line)
 
 Download this repo as a ZIP (green **Code** button, then **Download ZIP**). Unzip it and rename the folder to `MaterialGen` if it ends in `-main`.
 
@@ -20,9 +28,9 @@ YourGodotProject/
     └── MaterialGen/
 ```
 
-You need Python 3 with `numpy` and `Pillow` (`pip install numpy Pillow`) and Godot 4 (tested on 4.7.2). The Godot editor is optional.
+You need Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`) and Godot 4 (tested on 4.7.2). The Godot editor is optional.
 
-## 2. Run it
+## 2. Run the command-line generator
 
 Open a terminal in your Godot project folder and run:
 
@@ -30,7 +38,9 @@ Open a terminal in your Godot project folder and run:
 python Tools\MaterialGen\godot\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
 ```
 
-Folders and ambientCG / Poly Haven ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`, `marble_01_2k.zip` becomes `M_Marble01`); pass `--name M_Brick` to override it. Preview thumbnails and `spec` maps are ignored, and the OpenGL normal (`NormalGL` / `nor_gl`) is selected automatically (a lone DirectX normal is converted).
+If MaterialGen is kept outside the project, add `--project "D:\YourGodotProject"`.
+
+Folders and ambientCG / Poly Haven / FreePBR ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`, `marble_01_2k.zip` becomes `M_Marble01`, `guts-ue.zip` becomes `M_GutsUe`, `guts-unity.zip` becomes `M_GutsUnity`); pass `--name M_Brick` to override it. Preview thumbnails and `spec` maps are ignored, FreePBR Unity-style `metallic.psd` maps are unpacked from RGB metallic + alpha smoothness, and the OpenGL normal (`NormalGL` / `nor_gl` / `normal-ogl`) is selected automatically (a lone DirectX normal is converted).
 
 No maps yet? Try a built-in preset:
 

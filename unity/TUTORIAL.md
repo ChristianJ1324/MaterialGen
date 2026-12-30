@@ -1,12 +1,21 @@
 # MaterialGen for Unity
 
-Super short guide. You only edit one json file to change folders or names.
+One-click material importer. Use the GUI for the easiest setup, or run the Unity command-line generator below.
 
-Easiest way: skip the terminal and use the GUI. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder), pick your Unity project and maps folder, hit Create Material. Close Unity for that project first. The rest of this page is for terminal use and changing folders/names.
+## Use the GUI (recommended)
+
+1. Install Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
+2. Close Unity for the project you are importing into.
+3. Double-click `MaterialGen.bat` (or run `python MaterialGen_GUI.py` from the MaterialGen folder). Keep MaterialGen anywhere; it does not need to be inside your project.
+4. Choose your Unity project folder (the one containing `Assets` and `ProjectSettings`). The engine is detected automatically.
+5. Queue material folders or ZIPs — ambientCG, Poly Haven, FreePBR, Patina exports, generic PBR packs — or add a built-in preset.
+6. Press **Import Materials**. Unity starts in the background and creates the material; open Unity again when it finishes.
+
+You can also drag folders or ZIPs onto `MaterialGen.bat` to open the GUI with them queued.
 
 Using Unreal or Godot? See [../TUTORIAL.md](../TUTORIAL.md) or [../godot/TUTORIAL.md](../godot/TUTORIAL.md).
 
-## 1. Drop it into your project
+## 1. Drop it into your project (command line)
 
 Download this repo as a ZIP (green **Code** button, then **Download ZIP**). Unzip it and rename the folder to `MaterialGen` if it ends in `-main`.
 
@@ -22,12 +31,12 @@ YourUnityProject/
 
 You need:
 
-- Python 3 with `numpy` and `Pillow` (`pip install numpy Pillow`).
+- Python 3 with `numpy` and `Pillow` (`pip install -r requirements.txt`).
 - Unity installed and signed in/activated.
 - Close Unity for that project while running the tool.
 - URP or Built-in render pipeline. Tested on Unity 6000.3.20f1 with URP. HDRP isn't supported.
 
-## 2. Run it
+## 2. Run the command-line generator
 
 Open a terminal in your Unity project folder and run:
 
@@ -35,7 +44,9 @@ Open a terminal in your Unity project folder and run:
 python Tools\MaterialGen\unity\generate_material.py --type pbr --textures_dir "D:\Textures\MetalPlates004_4K-PNG.zip"
 ```
 
-Folders and ambientCG / Poly Haven ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`, `marble_01_2k.zip` becomes `M_Marble01`); pass `--name M_Brick` to override it. Preview thumbnails and `spec` maps are ignored, and the OpenGL normal (`NormalGL` / `nor_gl`) is selected automatically (a lone DirectX normal is converted).
+If MaterialGen is kept outside the project, add `--project "D:\YourUnityProject"`.
+
+Folders and ambientCG / Poly Haven / FreePBR ZIPs are accepted. For external maps, `--name` is optional (`MetalPlates004_4K-PNG.zip` becomes `M_MetalPlates004`, `marble_01_2k.zip` becomes `M_Marble01`, `guts-ue.zip` becomes `M_GutsUe`, `guts-unity.zip` becomes `M_GutsUnity`); pass `--name M_Brick` to override it. Preview thumbnails and `spec` maps are ignored, FreePBR Unity-style `metallic.psd` maps are unpacked from RGB metallic + alpha smoothness (and converted back to Unity MetallicSmoothness), and the OpenGL normal (`NormalGL` / `nor_gl` / `normal-ogl`) is selected automatically (a lone DirectX normal is converted).
 
 No maps yet? Try a preset:
 
