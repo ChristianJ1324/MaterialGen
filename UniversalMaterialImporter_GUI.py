@@ -22,7 +22,7 @@ import traceback
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, font as tkfont, messagebox, ttk
 
 from universal_material_importer_gui_core import (
     APP_VERSION,
@@ -67,21 +67,260 @@ if os.name == "nt":
     except Exception:
         pass
 
-# Palette
-BG = "#f3f5f9"
-CARD = "#ffffff"
-BORDER = "#dde3ec"
-INK = "#142033"
-MUTED = "#64748b"
-SUBTLE = "#f8fafc"
-NAVY = "#0f172a"
-NAVY_SOFT = "#1e293b"
-ACCENT = "#4f46e5"
-ACCENT_DARK = "#4338ca"
-ACCENT_SOFT = "#eef2ff"
-SUCCESS = "#059669"
-DANGER = "#dc2626"
-DANGER_SOFT = "#fef2f2"
+# Smoky grey palette
+BG = "#13161a"
+CARD = "#20252b"
+BORDER = "#343c45"
+INK = "#eef2f6"
+MUTED = "#98a4b1"
+SUBTLE = "#282f37"
+NAVY = "#1a1e23"
+NAVY_SOFT = "#272e36"
+ACCENT = "#cfd8e2"
+ACCENT_DARK = "#b6c2cf"
+ACCENT_TEXT = "#d6dfe9"
+ACCENT_SOFT = "#2a323b"
+SUCCESS = "#7ed3a3"
+DANGER = "#f08f8f"
+DANGER_SOFT = "#3a2628"
+INPUT_BG = "#171b20"
+LOG_CARD = "#1a1f24"
+LOG_BG = "#14181c"
+FONT_FAMILY = "Didact Gothic"
+FONT_FALLBACK = "Segoe UI" if os.name == "nt" else "Helvetica"
+
+
+def _load_bundled_font() -> bool:
+    """Register the bundled Didact Gothic font privately for this process."""
+    if os.name != "nt":
+        return False
+    font_path = resource_root() / "assets" / "fonts" / "DidactGothic-Regular.ttf"
+    if not font_path.is_file():
+        return False
+    try:
+        import ctypes
+
+        added = ctypes.windll.gdi32.AddFontResourceExW(str(font_path), 0x10, 0)
+        return bool(added)
+    except Exception:
+        return False
+
+
+_load_bundled_font()
+
+
+def _rounded_rect_points(x1: float, y1: float, x2: float, y2: float, radius: float) -> list[float]:
+    r = max(0.0, min(radius, abs(x2 - x1) / 2, abs(y2 - y1) / 2))
+    return [
+        x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r,
+        x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+        x1, y2, x1, y2 - r, x1, y1 + r, x1, y1,
+    ]
+
+
+def _draw_rounded_rect(
+    canvas: tk.Canvas,
+    x1: float,
+    y1: float,
+    x2: float,
+    y2: float,
+    radius: float,
+    **kwargs,
+):
+    return canvas.create_polygon(
+        _rounded_rect_points(x1, y1, x2, y2, radius),
+        smooth=True,
+        splinesteps=24,
+        **kwargs,
+    )
+
+
+class RoundedPanel(tk.Canvas):
+    """A canvas-backed panel with rounded corners and an inset content frame."""
+
+    def __init__(
+        self,
+        parent: tk.Widget,
+        *,
+        fill: str = CARD,
+        outline: str = BORDER,
+        radius: int = 18,
+        padx: int = 16,
+        pady: int = 12,
+        auto_height: bool = True,
+        **kwargs,
+    ) -> None:
+        try:
+            bg = kwargs.pop("bg", parent.cget("bg"))
+        except Exception:
+            bg = BG
+        if auto_height and "height" not in kwargs:
+            kwargs["height"] = 1
+        super().__init__(parent, bg=bg, highlightthickness=0, bd=0, **kwargs)
+        self.fill = fill
+        self.outline = outline
+        self.radius = radius
+        self.padx = padx
+        self.pady = pady
+        self.auto_height = auto_height
+        self._req_height = 0
+        self.content = tk.Frame(self, bg=fill)
+        self._content_window = self.create_window(padx, pady, anchor="nw", window=self.content)
+        self.bind("<Configure>", self._on_canvas_configure)
+        self.content.bind("<Configure>", self._on_content_configure)
+        self.after_idle(self._sync_auto_height)
+
+    def _sync_auto_height(self) -> None:
+        if not self.auto_height:
+            return
+        wanted = max(1, self.content.winfo_reqheight() + self.pady * 2)
+        if wanted != self._req_height:
+            self._req_height = wanted
+            self.configure(height=wanted)
+
+    def _on_content_configure(self, _event=None) -> None:
+        if self.auto_height:
+            self.after_idle(self._sync_auto_height)
+
+    def _on_canvas_configure(self, _event=None) -> None:
+        self._draw()
+
+    def refresh_layout(self) -> None:
+        self.update_idletasks()
+        self._sync_auto_height()
+        self.update_idletasks()
+        self._draw()
+
+    def _draw(self) -> None:
+        width = self.winfo_width()
+        height = self.winfo_height()
+        if width < 4 or height < 4:
+            return
+        self.delete("panel_bg")
+        _draw_rounded_rect(
+            self,
+            1,
+            1,
+            width - 1,
+            height - 1,
+            self.radius,
+            fill=self.fill,
+            outline=self.outline,
+            width=1,
+            tags="panel_bg",
+        )
+        self.tag_lower("panel_bg")
+        inner_w = max(1, width - 2 * self.padx)
+        self.coords(self._content_window, self.padx, self.pady)
+        if self.auto_height:
+            self.itemconfigure(self._content_window, width=inner_w)
+        else:
+            inner_h = max(1, height - 2 * self.pady)
+            self.itemconfigure(self._content_window, width=inner_w, height=inner_h)
+
+
+class RoundedCheckbutton(tk.Canvas):
+    """Canvas-drawn check button styled to match the dark rounded theme."""
+
+    def __init__(
+        self,
+        parent: tk.Widget,
+        *,
+        text: str,
+        variable: tk.BooleanVar,
+        font_family: str,
+        bg: str = CARD,
+        command=None,
+        **kwargs,
+    ) -> None:
+        super().__init__(
+            parent,
+            bg=bg,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+            **kwargs,
+        )
+        self.text = text
+        self.variable = variable
+        self.command = command
+        self.font_family = font_family
+        self._font = tkfont.Font(family=font_family, size=9)
+        self._bg = bg
+        self._enabled = True
+        self._hover = False
+        self.configure(
+            width=22 + self._font.measure(text) + 4,
+            height=24,
+        )
+        self.bind("<Button-1>", self._toggle)
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self._trace = variable.trace_add("write", lambda *_args: self._redraw())
+        self.bind("<Destroy>", self._on_destroy, add="+")
+        self._redraw()
+
+    def _on_destroy(self, _event=None) -> None:
+        try:
+            self.variable.trace_remove("write", self._trace)
+        except Exception:
+            pass
+
+    def _on_enter(self, _event=None) -> None:
+        self._hover = True
+        self._redraw()
+
+    def _on_leave(self, _event=None) -> None:
+        self._hover = False
+        self._redraw()
+
+    def _toggle(self, _event=None) -> None:
+        if not self._enabled:
+            return
+        self.variable.set(not self.variable.get())
+        if self.command is not None:
+            self.command()
+
+    def set_enabled(self, enabled: bool) -> None:
+        self._enabled = enabled
+        self.configure(cursor="hand2" if enabled else "arrow")
+        self._redraw()
+
+    def _redraw(self) -> None:
+        self.delete("all")
+        checked = bool(self.variable.get())
+        ink = INK if self._enabled else MUTED
+        if not self._enabled:
+            box_fill = SUBTLE
+            border = "#46505b"
+        elif checked:
+            box_fill = ACCENT if not self._hover else ACCENT_DARK
+            border = box_fill
+        else:
+            box_fill = "#2a323b" if self._hover else INPUT_BG
+            border = "#647180" if self._hover else "#4c5865"
+        _draw_rounded_rect(self, 3, 4, 19, 20, 4, fill=box_fill, outline=border, width=1)
+        if checked:
+            self.create_line(
+                7,
+                12,
+                10,
+                15,
+                15,
+                8,
+                fill="#151a1f",
+                width=2,
+                capstyle="round",
+                joinstyle="round",
+            )
+        self.create_text(
+            26,
+            12,
+            text=self.text,
+            anchor="w",
+            fill=ink,
+            font=(self.font_family, 9),
+        )
 
 
 class _QueueStream(io.TextIOBase):
@@ -129,7 +368,7 @@ class MaterialNameDialog(tk.Toplevel):
         self.result: str | None = None
         self._existing = {name.lower() for name in existing_names}
         self.title("Name this material")
-        self.configure(bg=CARD)
+        self.configure(bg=BG)
         self.resizable(False, False)
         self.transient(parent)
         self.protocol("WM_DELETE_WINDOW", self._cancel)
@@ -143,33 +382,34 @@ class MaterialNameDialog(tk.Toplevel):
             except tk.TclError:
                 pass
 
-        tk.Frame(self, bg=ACCENT, height=5).pack(fill="x")
-        body = tk.Frame(self, bg=CARD)
-        body.pack(fill="both", expand=True, padx=24, pady=20)
+        font_family = getattr(parent, "font_family", FONT_FAMILY)
+        card = RoundedPanel(self, fill=CARD, outline=BORDER, radius=18, padx=24, pady=20, width=480)
+        card.pack(fill="both", expand=True, padx=12, pady=12)
+        body = card.content
 
         tk.Label(
             body,
             text="Name this material",
             bg=CARD,
             fg=INK,
-            font=("Segoe UI" if os.name == "nt" else "Helvetica", 15, "bold"),
+            font=(font_family, 17, "bold"),
         ).pack(anchor="w")
         tk.Label(
             body,
             text=f"{source_name}  ·  importing into {engine_label}",
             bg=CARD,
             fg=MUTED,
-            font=("Segoe UI" if os.name == "nt" else "Helvetica", 9),
+            font=(font_family, 10),
             wraplength=440,
             justify="left",
-        ).pack(anchor="w", pady=(3, 0))
+        ).pack(anchor="w", pady=(4, 0))
 
         tk.Label(
             body,
             text="Material name",
             bg=CARD,
             fg=INK,
-            font=("Segoe UI" if os.name == "nt" else "Helvetica", 9, "bold"),
+            font=(font_family, 10, "bold"),
         ).pack(anchor="w", pady=(17, 4))
         self.name_var = tk.StringVar(value=initial or "M_")
         self.name_entry = ttk.Entry(
@@ -177,7 +417,7 @@ class MaterialNameDialog(tk.Toplevel):
             textvariable=self.name_var,
             style="App.TEntry",
             width=46,
-            font=("Segoe UI", 11) if os.name == "nt" else ("Helvetica", 11),
+            font=(font_family, 12),
         )
         self.name_entry.pack(fill="x")
         self.name_entry.bind("<KeyRelease>", lambda _e: self.error_var.set(""))
@@ -188,7 +428,7 @@ class MaterialNameDialog(tk.Toplevel):
             textvariable=self.error_var,
             bg=CARD,
             fg=DANGER,
-            font=("Segoe UI" if os.name == "nt" else "Helvetica", 9),
+            font=(font_family, 9),
             wraplength=440,
             justify="left",
         ).pack(anchor="w", pady=(5, 0))
@@ -197,7 +437,7 @@ class MaterialNameDialog(tk.Toplevel):
             text="Letters, numbers and underscores only. The M_ prefix is added for you if you leave it off.",
             bg=CARD,
             fg=MUTED,
-            font=("Segoe UI" if os.name == "nt" else "Helvetica", 8),
+            font=(font_family, 8),
             wraplength=440,
             justify="left",
         ).pack(anchor="w", pady=(2, 0))
@@ -208,8 +448,10 @@ class MaterialNameDialog(tk.Toplevel):
         ttk.Button(buttons, text="Cancel", command=self._cancel, style="Ghost.TButton").pack(side="right", padx=(0, 8))
 
         self.update_idletasks()
-        width = max(480, self.winfo_reqwidth())
-        height = self.winfo_reqheight()
+        card.refresh_layout()
+        self.update_idletasks()
+        width = max(520, self.winfo_reqwidth())
+        height = max(300, self.winfo_reqheight())
         try:
             x = parent.winfo_rootx() + max(0, (parent.winfo_width() - width) // 2)
             y = parent.winfo_rooty() + max(0, (parent.winfo_height() - height) // 3)
@@ -257,9 +499,13 @@ class UniversalMaterialImporterApp(_BaseWindow):
         self.geometry(f"{width}x{height}")
         self.minsize(880, 660)
         self.configure(bg=BG)
-        self.font_family = "Segoe UI" if os.name == "nt" else "Helvetica"
-        self.mono_family = "Cascadia Mono" if os.name == "nt" else "Courier"
-        self._icon_path = TOOL_DIR / "assets" / "universal_material_importer.ico"
+        try:
+            available_fonts = set(tkfont.families(self))
+            self.font_family = FONT_FAMILY if FONT_FAMILY in available_fonts else FONT_FALLBACK
+        except Exception:
+            self.font_family = FONT_FAMILY if os.name == "nt" else FONT_FALLBACK
+        self.mono_family = self.font_family
+        self._icon_path = resource_root() / "assets" / "universal_material_importer.ico"
         if os.name == "nt" and self._icon_path.is_file():
             try:
                 self.iconbitmap(default=str(self._icon_path))
@@ -306,7 +552,11 @@ class UniversalMaterialImporterApp(_BaseWindow):
             pass
 
         ff = self.font_family
-        style.configure(".", font=(ff, 10))
+        self.option_add("*TCombobox*Listbox.background", INPUT_BG)
+        self.option_add("*TCombobox*Listbox.foreground", INK)
+        self.option_add("*TCombobox*Listbox.selectBackground", "#3a4551")
+        self.option_add("*TCombobox*Listbox.selectForeground", "#ffffff")
+        style.configure(".", font=(ff, 10), foreground=INK)
         style.configure("App.TFrame", background=BG)
         style.configure("Card.TFrame", background=CARD)
         style.configure("Card.TLabel", background=CARD, foreground=INK, font=(ff, 10))
@@ -314,7 +564,7 @@ class UniversalMaterialImporterApp(_BaseWindow):
         style.configure(
             "Primary.TButton",
             background=ACCENT,
-            foreground="#ffffff",
+            foreground="#161a1f",
             bordercolor=ACCENT,
             lightcolor=ACCENT,
             darkcolor=ACCENT,
@@ -325,16 +575,16 @@ class UniversalMaterialImporterApp(_BaseWindow):
         )
         style.map(
             "Primary.TButton",
-            background=[("disabled", "#c7d2fe"), ("pressed", ACCENT_DARK), ("active", ACCENT_DARK)],
-            foreground=[("disabled", "#ffffff")],
+            background=[("disabled", "#414a54"), ("pressed", ACCENT_DARK), ("active", ACCENT_DARK)],
+            foreground=[("disabled", "#7d8792")],
         )
         style.configure(
             "Soft.TButton",
-            background=ACCENT_SOFT,
-            foreground=ACCENT_DARK,
-            bordercolor=ACCENT_SOFT,
-            lightcolor=ACCENT_SOFT,
-            darkcolor=ACCENT_SOFT,
+            background="#343d47",
+            foreground="#edf1f5",
+            bordercolor="#343d47",
+            lightcolor="#343d47",
+            darkcolor="#343d47",
             focusthickness=0,
             padding=(11, 7),
             font=(ff, 9, "bold"),
@@ -342,8 +592,8 @@ class UniversalMaterialImporterApp(_BaseWindow):
         )
         style.map(
             "Soft.TButton",
-            background=[("disabled", "#f1f5f9"), ("pressed", "#dfe5ff"), ("active", "#e0e7ff")],
-            foreground=[("disabled", "#94a3b8")],
+            background=[("disabled", "#252b32"), ("pressed", "#3f4954"), ("active", "#3f4954")],
+            foreground=[("disabled", "#68727e")],
         )
         style.configure(
             "Ghost.TButton",
@@ -359,8 +609,8 @@ class UniversalMaterialImporterApp(_BaseWindow):
         )
         style.map(
             "Ghost.TButton",
-            background=[("disabled", SUBTLE), ("pressed", "#e2e8f0"), ("active", "#f1f5f9")],
-            foreground=[("disabled", "#94a3b8")],
+            background=[("disabled", SUBTLE), ("pressed", "#2b323a"), ("active", "#2b323a")],
+            foreground=[("disabled", "#6e7884")],
         )
         style.configure(
             "Danger.TButton",
@@ -377,11 +627,11 @@ class UniversalMaterialImporterApp(_BaseWindow):
         style.map(
             "Danger.TButton",
             background=[("disabled", SUBTLE), ("pressed", DANGER_SOFT), ("active", DANGER_SOFT)],
-            foreground=[("disabled", "#94a3a8")],
+            foreground=[("disabled", "#7d6666")],
         )
         style.configure(
             "App.TEntry",
-            fieldbackground="#ffffff",
+            fieldbackground=INPUT_BG,
             foreground=INK,
             bordercolor=BORDER,
             lightcolor=BORDER,
@@ -392,8 +642,8 @@ class UniversalMaterialImporterApp(_BaseWindow):
         style.map("App.TEntry", bordercolor=[("focus", ACCENT)], lightcolor=[("focus", ACCENT)])
         style.configure(
             "App.TCombobox",
-            fieldbackground="#ffffff",
-            background="#ffffff",
+            fieldbackground=INPUT_BG,
+            background=INPUT_BG,
             foreground=INK,
             bordercolor=BORDER,
             lightcolor=BORDER,
@@ -403,8 +653,10 @@ class UniversalMaterialImporterApp(_BaseWindow):
         )
         style.map(
             "App.TCombobox",
-            fieldbackground=[("readonly", "#ffffff"), ("disabled", SUBTLE)],
+            fieldbackground=[("readonly", INPUT_BG), ("disabled", SUBTLE)],
             foreground=[("disabled", MUTED)],
+            background=[("active", INPUT_BG), ("disabled", SUBTLE)],
+            arrowcolor=[("disabled", "#5a646f")],
             bordercolor=[("focus", ACCENT)],
         )
         style.configure(
@@ -413,16 +665,25 @@ class UniversalMaterialImporterApp(_BaseWindow):
             foreground=INK,
             font=(ff, 9),
             focuscolor=CARD,
+            indicatorcolor=INPUT_BG,
         )
-        style.map("Card.TCheckbutton", background=[("active", CARD)])
+        style.map(
+            "Card.TCheckbutton",
+            background=[("active", CARD)],
+            foreground=[("disabled", MUTED)],
+            indicatorcolor=[("selected", ACCENT), ("pressed", ACCENT_DARK)],
+        )
         style.configure(
             "Queue.Treeview",
-            background="#ffffff",
-            fieldbackground="#ffffff",
+            background=LOG_BG,
+            fieldbackground=LOG_BG,
             foreground=INK,
-            rowheight=27,
+            rowheight=28,
             borderwidth=0,
             font=(ff, 9),
+            bordercolor=CARD,
+            lightcolor=CARD,
+            darkcolor=CARD,
         )
         style.configure(
             "Queue.Treeview.Heading",
@@ -435,17 +696,27 @@ class UniversalMaterialImporterApp(_BaseWindow):
         )
         style.map(
             "Queue.Treeview",
-            background=[("selected", ACCENT_SOFT)],
-            foreground=[("selected", ACCENT_DARK)],
+            background=[("selected", "#36414d")],
+            foreground=[("selected", "#f4f7fa")],
         )
         style.configure(
+            "Vertical.TScrollbar",
+            background=SUBTLE,
+            troughcolor=CARD,
+            bordercolor=CARD,
+            lightcolor=SUBTLE,
+            darkcolor=SUBTLE,
+            arrowcolor=MUTED,
+        )
+        style.map("Vertical.TScrollbar", background=[("active", "#3c4651")])
+        style.configure(
             "App.Horizontal.TProgressbar",
-            troughcolor="#e5eaf2",
-            background=ACCENT,
-            bordercolor="#e5eaf2",
-            lightcolor=ACCENT,
-            darkcolor=ACCENT,
-            thickness=8,
+            troughcolor="#293038",
+            background="#72808f",
+            bordercolor="#293038",
+            lightcolor="#72808f",
+            darkcolor="#72808f",
+            thickness=7,
         )
 
     # --------------------------------------------------------------------- ui
@@ -459,71 +730,66 @@ class UniversalMaterialImporterApp(_BaseWindow):
         self._build_bottom_cards(self.body)
 
     def _build_header(self) -> None:
-        header = tk.Frame(self, bg=NAVY, height=88)
+        header = tk.Frame(self, bg=NAVY, height=98)
         header.pack(fill="x")
         header.pack_propagate(False)
 
         inner = tk.Frame(header, bg=NAVY)
-        inner.pack(fill="both", expand=True, padx=24, pady=14)
+        inner.pack(fill="both", expand=True, padx=24, pady=(12, 10))
         left = tk.Frame(inner, bg=NAVY)
         left.pack(side="left", fill="y")
 
         tk.Label(
             left,
-            text="U",
-            bg=ACCENT,
-            fg="#ffffff",
-            font=(self.font_family, 19, "bold"),
-            width=2,
-            height=1,
-        ).pack(side="left", padx=(0, 13), pady=1)
-
-        titles = tk.Frame(left, bg=NAVY)
-        titles.pack(side="left")
-        tk.Label(
-            titles,
             text="Universal Material Importer",
             bg=NAVY,
-            fg="#ffffff",
-            font=(self.font_family, 19, "bold"),
+            fg="#f3f6f9",
+            font=(self.font_family, 22, "bold"),
         ).pack(anchor="w")
         tk.Label(
-            titles,
+            left,
             text="Drop a texture pack. Get a ready-to-use material.",
             bg=NAVY,
-            fg="#a5b4fc",
+            fg="#a2aebb",
             font=(self.font_family, 10),
-        ).pack(anchor="w", pady=(1, 0))
+        ).pack(anchor="w", pady=(2, 0))
 
         right = tk.Frame(inner, bg=NAVY)
         right.pack(side="right", anchor="center")
         tk.Label(
             right,
             text=f"v{APP_VERSION}",
-            bg=ACCENT,
-            fg="#ffffff",
+            bg="#2d343d",
+            fg="#e7edf3",
             font=(self.font_family, 9, "bold"),
             padx=11,
             pady=5,
+            highlightthickness=1,
+            highlightbackground=BORDER,
         ).pack(side="left", padx=(0, 8))
         tk.Label(
             right,
             text="UNREAL  ·  GODOT  ·  UNITY",
             bg=NAVY_SOFT,
-            fg="#c7d2fe",
+            fg="#b9c4d0",
             font=(self.font_family, 8, "bold"),
             padx=12,
             pady=5,
         ).pack(side="left")
 
     @staticmethod
-    def _card(parent: tk.Widget, **kwargs) -> tk.Frame:
-        return tk.Frame(
+    def _card(parent: tk.Widget, **kwargs) -> RoundedPanel:
+        padx = kwargs.pop("padx", 16)
+        pady = kwargs.pop("pady", 12)
+        auto_height = kwargs.pop("auto_height", True)
+        return RoundedPanel(
             parent,
-            bg=CARD,
-            highlightbackground=BORDER,
-            highlightcolor=BORDER,
-            highlightthickness=1,
+            fill=CARD,
+            outline=BORDER,
+            radius=18,
+            padx=padx,
+            pady=pady,
+            auto_height=auto_height,
             **kwargs,
         )
 
@@ -532,8 +798,8 @@ class UniversalMaterialImporterApp(_BaseWindow):
         badge = tk.Label(
             row,
             text=number,
-            bg=ACCENT_SOFT,
-            fg=ACCENT_DARK,
+            bg="#2f3740",
+            fg=ACCENT_TEXT,
             font=(self.font_family, 10, "bold"),
             width=3,
             pady=4,
@@ -541,7 +807,7 @@ class UniversalMaterialImporterApp(_BaseWindow):
         badge.pack(side="left", padx=(0, 10))
         text = tk.Frame(row, bg=CARD)
         text.pack(side="left", fill="x", expand=True)
-        tk.Label(text, text=title, bg=CARD, fg=INK, font=(self.font_family, 12, "bold")).pack(anchor="w")
+        tk.Label(text, text=title, bg=CARD, fg=INK, font=(self.font_family, 13, "bold")).pack(anchor="w")
         tk.Label(text, text=subtitle, bg=CARD, fg=MUTED, font=(self.font_family, 9)).pack(
             anchor="w", pady=(1, 0)
         )
@@ -550,8 +816,7 @@ class UniversalMaterialImporterApp(_BaseWindow):
     def _build_project_card(self, parent: tk.Widget) -> None:
         card = self._card(parent)
         card.pack(fill="x")
-        inner = tk.Frame(card, bg=CARD)
-        inner.pack(fill="both", expand=True, padx=16, pady=12)
+        inner = card.content
 
         self._step_heading(
             inner,
@@ -602,8 +867,7 @@ class UniversalMaterialImporterApp(_BaseWindow):
     def _build_drop_card(self, parent: tk.Widget) -> None:
         card = self._card(parent)
         card.pack(fill="x", pady=(12, 0))
-        inner = tk.Frame(card, bg=CARD)
-        inner.pack(fill="both", expand=True, padx=16, pady=12)
+        inner = card.content
 
         heading = self._step_heading(
             inner,
@@ -615,18 +879,20 @@ class UniversalMaterialImporterApp(_BaseWindow):
         self.count_badge = tk.Label(
             heading,
             textvariable=self.count_var,
-            bg=ACCENT_SOFT,
-            fg=ACCENT_DARK,
+            bg="#2f3740",
+            fg=ACCENT_TEXT,
             font=(self.font_family, 9, "bold"),
             padx=10,
             pady=5,
+            highlightthickness=1,
+            highlightbackground=BORDER,
         )
         self.count_badge.pack(side="right", anchor="n")
 
         self.drop_zone = tk.Canvas(
             inner,
             height=104,
-            bg=ACCENT_SOFT,
+            bg=CARD,
             highlightthickness=0,
             cursor="hand2",
         )
@@ -669,11 +935,12 @@ class UniversalMaterialImporterApp(_BaseWindow):
             toolbar, text="Add", command=self._add_preset, style="Ghost.TButton"
         )
         self.add_preset_button.pack(side="left")
-        self.force_check = ttk.Checkbutton(
+        self.force_check = RoundedCheckbutton(
             toolbar,
             text="Replace if a material with this name already exists",
             variable=self.force_var,
-            style="Card.TCheckbutton",
+            font_family=self.font_family,
+            bg=CARD,
         )
         self.force_check.pack(side="right")
         self.edit_widgets.extend(
@@ -690,17 +957,29 @@ class UniversalMaterialImporterApp(_BaseWindow):
         canvas = self.drop_zone
         width = max(canvas.winfo_width(), 400)
         height = max(canvas.winfo_height(), 104)
-        bg = "#e0e7ff" if self._drop_hover else ACCENT_SOFT
-        canvas.configure(bg=bg)
+        fill = "#2e3741" if self._drop_hover else "#252c33"
+        border = ACCENT if self._drop_hover else "#465361"
         canvas.delete("zone")
-        border = ACCENT if self._drop_hover else "#a5b4fc"
-        canvas.create_rectangle(4, 4, width - 4, height - 4, outline=border, width=2, dash=(8, 5), tags="zone")
+        options = {} if self._drop_hover else {"dash": (7, 4)}
+        _draw_rounded_rect(
+            canvas,
+            2,
+            2,
+            width - 2,
+            height - 2,
+            14,
+            fill=fill,
+            outline=border,
+            width=2,
+            tags="zone",
+            **options,
+        )
         canvas.create_text(
             width / 2,
             27,
             text="Drop a material folder or ZIP anywhere on this window",
             fill=INK,
-            font=(self.font_family, 13, "bold"),
+            font=(self.font_family, 14, "bold"),
             tags="zone",
         )
         canvas.create_text(
@@ -715,7 +994,7 @@ class UniversalMaterialImporterApp(_BaseWindow):
             width / 2,
             77,
             text="ambientCG  ·  Poly Haven  ·  FreePBR  ·  Patina  ·  any PBR texture pack",
-            fill=ACCENT_DARK,
+            fill=ACCENT_TEXT,
             font=(self.font_family, 8, "bold"),
             tags="zone",
         )
@@ -745,22 +1024,22 @@ class UniversalMaterialImporterApp(_BaseWindow):
         bottom = tk.Frame(parent, bg=BG)
         bottom.pack(fill="both", expand=True)
 
-        log_card = tk.Frame(
+        log_panel = RoundedPanel(
             bottom,
-            bg=NAVY,
-            highlightbackground="#1e293b",
-            highlightcolor="#1e293b",
-            highlightthickness=1,
+            fill=LOG_CARD,
+            outline=BORDER,
+            radius=18,
+            padx=12,
+            pady=10,
             width=390,
+            auto_height=False,
         )
-        log_card.pack(side="right", fill="both", padx=(6, 0))
-        log_card.pack_propagate(False)
-        self._build_log_card(log_card)
+        log_panel.pack(side="right", fill="both", padx=(6, 0))
+        self._build_log_card(log_panel.content)
 
-        queue_card = self._card(bottom)
+        queue_card = self._card(bottom, auto_height=False, padx=14, pady=11)
         queue_card.pack(side="left", fill="both", expand=True, padx=(0, 6))
-        inner = tk.Frame(queue_card, bg=CARD)
-        inner.pack(fill="both", expand=True, padx=14, pady=11)
+        inner = queue_card.content
 
         top = tk.Frame(inner, bg=CARD)
         top.pack(fill="x")
@@ -795,7 +1074,7 @@ class UniversalMaterialImporterApp(_BaseWindow):
         self.queue_tree.column("source", width=260, minwidth=140, anchor="w")
         self.queue_tree.tag_configure("Done", foreground=SUCCESS)
         self.queue_tree.tag_configure("Failed", foreground=DANGER)
-        self.queue_tree.tag_configure("Importing", foreground=ACCENT_DARK)
+        self.queue_tree.tag_configure("Importing", foreground=ACCENT_TEXT)
         scroll = ttk.Scrollbar(tree_frame, orient="vertical", command=self.queue_tree.yview)
         self.queue_tree.configure(yscrollcommand=scroll.set)
         self.queue_tree.pack(side="left", fill="both", expand=True)
@@ -803,18 +1082,18 @@ class UniversalMaterialImporterApp(_BaseWindow):
         self.edit_widgets.extend([self.remove_button, self.clear_button])
 
     def _build_log_card(self, card: tk.Frame) -> None:
-        top = tk.Frame(card, bg=NAVY)
-        top.pack(fill="x", padx=14, pady=(9, 4))
+        top = tk.Frame(card, bg=LOG_CARD)
+        top.pack(fill="x", padx=2, pady=(0, 4))
         tk.Label(
-            top, text="Activity", bg=NAVY, fg="#e2e8f0", font=(self.font_family, 9, "bold")
+            top, text="Activity", bg=LOG_CARD, fg="#dce4ec", font=(self.font_family, 10, "bold")
         ).pack(side="left")
         tk.Button(
             top,
             text="Clear",
             command=self._clear_log,
             bg=NAVY_SOFT,
-            fg="#cbd5e1",
-            activebackground="#334155",
+            fg="#d1dae4",
+            activebackground="#3a4450",
             activeforeground="#ffffff",
             relief="flat",
             bd=0,
@@ -824,20 +1103,20 @@ class UniversalMaterialImporterApp(_BaseWindow):
             cursor="hand2",
         ).pack(side="right")
 
-        text_frame = tk.Frame(card, bg=NAVY)
-        text_frame.pack(fill="both", expand=True, padx=(12, 4), pady=(0, 8))
+        text_frame = tk.Frame(card, bg=LOG_CARD)
+        text_frame.pack(fill="both", expand=True, padx=(0, 2), pady=(0, 0))
         self.log_text = tk.Text(
             text_frame,
-            bg=NAVY,
-            fg="#dbeafe",
+            bg=LOG_BG,
+            fg="#d6dfe8",
             insertbackground="#ffffff",
             relief="flat",
             bd=0,
             wrap="word",
             height=5,
-            font=(self.mono_family, 8),
-            padx=2,
-            pady=2,
+            font=(self.font_family, 9),
+            padx=8,
+            pady=7,
             state="disabled",
         )
         scroll = tk.Scrollbar(
@@ -845,20 +1124,20 @@ class UniversalMaterialImporterApp(_BaseWindow):
             orient="vertical",
             command=self.log_text.yview,
             bg=NAVY_SOFT,
-            troughcolor=NAVY,
-            activebackground="#475569",
+            troughcolor=LOG_BG,
+            activebackground="#3d4753",
             relief="flat",
             bd=0,
         )
         self.log_text.configure(yscrollcommand=scroll.set)
         self.log_text.pack(side="left", fill="both", expand=True)
         scroll.pack(side="right", fill="y")
-        self.log_text.tag_configure("ok", foreground="#6ee7b7")
-        self.log_text.tag_configure("err", foreground="#fca5a5")
-        self.log_text.tag_configure("warn", foreground="#fcd34d")
-        self.log_text.tag_configure("heading", foreground="#c7d2fe", font=(self.mono_family, 8, "bold"))
-        self.log_text.tag_configure("muted", foreground="#94a3b8")
-        self.log_text.tag_configure("hint", foreground="#a5b4fc")
+        self.log_text.tag_configure("ok", foreground="#8fd6ad")
+        self.log_text.tag_configure("err", foreground="#f4a1a1")
+        self.log_text.tag_configure("warn", foreground="#e9c780")
+        self.log_text.tag_configure("heading", foreground="#dbe4ee", font=(self.font_family, 9, "bold"))
+        self.log_text.tag_configure("muted", foreground="#8f9aa6")
+        self.log_text.tag_configure("hint", foreground="#b9c5d2")
 
     # ------------------------------------------------------------- drag/drop
     def _all_widgets(self, widget: tk.Widget | None = None):
@@ -1403,6 +1682,8 @@ class UniversalMaterialImporterApp(_BaseWindow):
             try:
                 if isinstance(widget, ttk.Combobox):
                     widget.configure(state="disabled" if running else "readonly")
+                elif isinstance(widget, RoundedCheckbutton):
+                    widget.set_enabled(not running)
                 else:
                     widget.configure(state="disabled" if running else "normal")
             except tk.TclError:
@@ -1478,12 +1759,17 @@ def run_self_test(report_path: str) -> int:
             probe.withdraw()
             probe.update_idletasks()
             report["drag_drop"] = str(probe.TkdndVersion)
+            try:
+                report["font_loaded"] = FONT_FAMILY in set(tkfont.families(probe))
+            except Exception as ex:
+                report["font_loaded"] = f"unavailable: {ex}"
             probe.destroy()
         except Exception as ex:
             report["drag_drop"] = f"unavailable: {ex}"
 
         root = resource_root()
         required_files = [
+            root / "assets" / "fonts" / "DidactGothic-Regular.ttf",
             root / "generate_material.py",
             root / "run_material_job.py",
             root / "ue_universal_material_importer.py",
@@ -1572,6 +1858,7 @@ def run_self_test(report_path: str) -> int:
                 and material.is_file()
                 and psd_ok
                 and not missing_files
+                and (report.get("font_loaded") is True or os.name != "nt")
                 and all(value is True for value in generators.values())
             )
     except Exception:

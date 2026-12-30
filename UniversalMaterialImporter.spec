@@ -8,6 +8,7 @@ ROOT = Path(SPECPATH)
 datas = [
     (str(ROOT / "assets" / "universal_material_importer.ico"), "assets"),
     (str(ROOT / "assets" / "universal_material_importer.png"), "assets"),
+    (str(ROOT / "assets" / "fonts"), "assets/fonts"),
     (str(ROOT / "universal_material_importer_config.json"), "."),
     (str(ROOT / "generate_material.py"), "."),
     (str(ROOT / "run_material_job.py"), "."),
