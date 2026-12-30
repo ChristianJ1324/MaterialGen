@@ -365,6 +365,24 @@ def _load_gray(path: Path, size: tuple[int, int]) -> np.ndarray:
         return np.asarray(img, dtype=np.float32) / 255.0
 
 
+def _load_metallic(path: Path, size: tuple[int, int]):
+    """Load metallic and optional roughness extracted from a Unity metallic PSD.
+
+    Unity's Standard metallic map stores metallic in RGB and smoothness in the
+    alpha channel. FreePBR's Unity downloads ship this map as ``*_metallic.psd``
+    with no separate roughness image, so its alpha is converted to roughness.
+    """
+    with Image.open(path) as src:
+        has_alpha = "A" in src.getbands() or "transparency" in src.info
+        if path.suffix.lower() == ".psd" and has_alpha:
+            rgba = src.convert("RGBA")
+            if rgba.size != size:
+                rgba = rgba.resize(size, Image.Resampling.LANCZOS)
+            arr = np.asarray(rgba, dtype=np.float32) / 255.0
+            return arr[..., 0], 1.0 - arr[..., 3], True
+    return _load_gray(path, size), None, False
+
+
 def normal_map_format(path: str | os.PathLike) -> str | None:
     """Return DirectX/OpenGL when the filename explicitly states a convention.
 
@@ -377,9 +395,9 @@ def normal_map_format(path: str | os.PathLike) -> str | None:
     if not parts:
         return None
     suffix = "".join(parts[-2:]) if len(parts) >= 2 else parts[-1]
-    if parts[-1] == "normaldx" or suffix in ("normaldx", "nordx"):
+    if parts[-1] == "normaldx" or suffix in ("normaldx", "normaldirectx", "nordx"):
         return "directx"
-    if parts[-1] == "normalgl" or suffix in ("normalgl", "norgl"):
+    if parts[-1] == "normalgl" or suffix in ("normalgl", "normalogl", "normalopengl", "norgl"):
         return "opengl"
     return None
 
@@ -437,7 +455,7 @@ def discover_texture_set(
     normal_format: str = "directx",
     source_normal_format: str = "auto",
 ) -> tuple[dict, list[str]]:
-    """Locate PBR maps in a folder or ambientCG ZIP and pack channels when needed.
+    """Locate PBR maps in a folder or ambientCG / Poly Haven / FreePBR ZIP and pack channels when needed.
 
     Returns ({'basecolor': path, 'normal': path?, 'orm': path?, 'height': path?}, warnings).
     The selected normal is guaranteed to use ``normal_format``; an explicitly
@@ -507,16 +525,23 @@ def discover_texture_set(
         else:
             ao = np.ones((base_size[1], base_size[0]), np.float32)
             warnings.append("No AO map found; white (255) packed into the ORM AO channel.")
-        if "roughness" in found:
-            rough = _load_gray(found["roughness"], base_size)
-        else:
-            rough = np.full_like(ao, 0.5)
-            warnings.append("No roughness map found; default roughness 0.5 packed into ORM.")
+        psd_rough = None
         if "metallic" in found:
-            metal = _load_gray(found["metallic"], base_size)
+            metal, psd_rough, from_unity_psd = _load_metallic(found["metallic"], base_size)
+            if from_unity_psd:
+                warnings.append(
+                    f"Extracted metallic and smoothness from {found['metallic'].name}; smoothness converted to ORM roughness."
+                )
         else:
             metal = np.zeros_like(ao)
             warnings.append("No metallic map found; metallic 0 packed into ORM.")
+        if "roughness" in found:
+            rough = _load_gray(found["roughness"], base_size)
+        elif psd_rough is not None:
+            rough = psd_rough
+        else:
+            rough = np.full_like(ao, 0.5)
+            warnings.append("No roughness map found; default roughness 0.5 packed into ORM.")
         orm = np.stack([ao, rough, metal], axis=-1)
         orm_path = out / f"{name}_ORM.png"
         Image.fromarray(_to_u8(orm), "RGB").save(orm_path)

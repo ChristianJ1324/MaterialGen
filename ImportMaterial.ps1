@@ -1,11 +1,13 @@
 #requires -Version 5.1
 <#
-One-click PBR material importer for MaterialGen.
+One-click PBR material importer for Unreal (legacy Unreal-only entry point).
 
-Double-click ImportMaterial.bat, or drag one or more folders / ambientCG ZIPs
-onto it. ZIPs are extracted to a temporary folder, map names are discovered,
-and the normal MaterialGen pipeline packs ORM, imports textures, and creates
-<generated_path>/<Folder>/<Name>. DirectX normals are selected for Unreal.
+Double-click ImportMaterial.bat, or drag one or more folders or ambientCG,
+Poly Haven and FreePBR ZIPs onto it. ZIPs are extracted to a temporary folder,
+map names are discovered, and the normal MaterialGen pipeline packs ORM,
+imports textures, and creates <generated_path>/<Folder>/<Name>. DirectX
+normals are selected for Unreal. For the graphical multi-engine importer use
+MaterialGen.bat instead.
 
 Optional arguments for command-line use:
   -Folder "D:\path\to\maps", "D:\path\to\Pack.zip"  -Force
@@ -121,12 +123,12 @@ function Get-DefaultMaterialName([string]$MapSource) {
 }
 
 function Get-MapFolderScore([string]$MapFolder) {
-    $exts = @('.png', '.jpg', '.jpeg', '.tga', '.bmp', '.tif', '.tiff')
+    $exts = @('.png', '.jpg', '.jpeg', '.tga', '.bmp', '.tif', '.tiff', '.psd')
     $images = @(Get-ChildItem -LiteralPath $MapFolder -File -ErrorAction SilentlyContinue |
         Where-Object { $exts -contains $_.Extension.ToLowerInvariant() })
     if ($images.Count -eq 0) { return 0 }
     $basePattern = '(?i)(?:^|[_\-\s.])(?:base[_\-\s]?colou?r|albedo|diffuse|diff|colou?r|col|bc|d)$'
-    $mapPattern = '(?i)(?:^|[_\-\s.])(?:normal(?:dx|gl|map)?|nor(?:[_\-\s]?(?:dx|gl))?|nrm|orm|arm|ao|ambient[_\-\s]?occlusion|roughness|metallic|metalness|height|disp|displacement)$'
+    $mapPattern = '(?i)(?:^|[_\-\s.])(?:normal(?:[_\-\s]?(?:dx|gl|map|directx|opengl|ogl))?|nor(?:[_\-\s]?(?:dx|gl))?|nrm|orm|arm|ao|ambient[_\-\s]?occlusion|roughness|metallic|metalness|height|disp|displacement)$'
     $mapNames = @($images | ForEach-Object { $_.BaseName -replace '(?i)[-_\s]+\d+k$', '' })
     if (@($mapNames | Where-Object { $_ -match $basePattern }).Count -gt 0) { return 3 }
     if (@($mapNames | Where-Object { $_ -match $mapPattern }).Count -gt 0) { return 2 }
@@ -152,7 +154,7 @@ function Resolve-MapFolder([string]$StartFolder) {
 function Select-MapFolder([string]$StartAt) {
     Add-Type -AssemblyName System.Windows.Forms | Out-Null
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = "Choose a PBR map folder (or drag folders/ZIPs onto ImportMaterial.bat)"
+    $dialog.Description = "Choose a PBR map folder, or drag folders/ZIPs onto ImportMaterial.bat"
     $dialog.ShowNewFolderButton = $false
     if (-not [string]::IsNullOrWhiteSpace($StartAt) -and (Test-Path -LiteralPath $StartAt)) {
         $dialog.SelectedPath = $StartAt

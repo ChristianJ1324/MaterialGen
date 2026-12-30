@@ -11,14 +11,14 @@ import shutil
 import zipfile
 from pathlib import Path
 
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tga", ".tif", ".tiff", ".bmp"}
-_FORMAT_TAG = r"(?:png|jpe?g|tga|tiff?|bmp)"
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tga", ".tif", ".tiff", ".bmp", ".psd"}
+_FORMAT_TAG = r"(?:png|jpe?g|tga|tiff?|bmp|psd)"
 _BASECOLOR_SUFFIX_RE = re.compile(
     r"(?i)(?:^|[_\-\s.])(?:base[_\-\s]?colou?r|albedo|diffuse|diff|colou?r|col|bc|d)$"
 )
 _MAP_SUFFIX_RE = re.compile(
     r"(?i)(?:^|[_\-\s.])(?:base[_\-\s]?colou?r|albedo|diffuse|diff|colou?r|col|bc|"
-    r"normal(?:dx|gl|map)?|nor(?:[_\-\s]?(?:dx|gl))?|nrm|norm|orm|arm|rma|ao|ambient[_\-\s]?occlusion|"
+    r"normal(?:[_\-\s]?(?:dx|gl|map|directx|opengl|ogl))?|nor(?:[_\-\s]?(?:dx|gl))?|nrm|norm|orm|arm|rma|ao|ambient[_\-\s]?occlusion|"
     r"occlusion|roughness|rough|rgh|metallic|metalness|metal|height|heightmap|disp|displacement)$"
 )
 _TRAILING_RESOLUTION_RE = re.compile(r"(?i)[-_\s]+\d+k$")
